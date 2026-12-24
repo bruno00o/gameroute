@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-router'
 
 import type {
+  GameListItem,
   GamePingSample,
   LiveProbeSample,
   LiveProbeState,
@@ -18,6 +19,7 @@ import type {
 } from '@/types/backend'
 import {
   checkCaptureServiceStatus,
+  getGames,
   getLiveProbeState,
   getLiveStatus,
   getIgnoredConnectionCount,
@@ -55,6 +57,7 @@ vi.mock('@/lib/tauri', () => ({
   getLiveProbeState: vi.fn(),
   getLiveStatus: vi.fn(),
   getMatchIncidents: vi.fn(),
+  getGames: vi.fn(),
   getIgnoredConnectionCount: vi.fn(),
   getSessionDetail: vi.fn(),
   getSessionMatches: vi.fn(),
@@ -78,6 +81,21 @@ const liveRoute = LiveScreen.update({
 function Page() {
   useLiveSamples()
   return null
+}
+
+function libraryGame(hasProfile: boolean): GameListItem {
+  return {
+    id: 1,
+    name: 'VALORANT',
+    executableName: 'VALORANT-Win64-Shipping.exe',
+    source: 'riot',
+    iconUrl: null,
+    monitored: true,
+    lastPlayedAt: null,
+    profile: hasProfile
+      ? { operator: 'Riot Games', asn: 6507, udpPorts: null, voiceSeparate: true, relay: false }
+      : null,
+  }
 }
 
 function renderLive() {
@@ -157,6 +175,7 @@ beforeEach(() => {
   vi.mocked(getSessionMatches).mockResolvedValue([])
   vi.mocked(getSeverityThresholds).mockResolvedValue(thresholds())
   vi.mocked(getUsualRoute).mockResolvedValue([])
+  vi.mocked(getGames).mockResolvedValue([libraryGame(true)])
   vi.mocked(checkCaptureServiceStatus).mockResolvedValue({
     running: true,
   } as Awaited<ReturnType<typeof checkCaptureServiceStatus>>)
@@ -214,8 +233,33 @@ describe('Live screen', () => {
 
     expect(await screen.findByRole('heading', { name: 'Waiting for the match' })).toBeVisible()
     expect(screen.getByText('VALORANT detected')).toBeInTheDocument()
+    await waitFor(() => expect(getGames).toHaveBeenCalled())
+    expect(screen.queryByText(/doesn't know this game's network yet/)).not.toBeInTheDocument()
     expect(document.querySelector('[data-slot=live-readout]')).toBeNull()
     expect(document.querySelector('[data-slot=live-badge]')).toBeNull()
+  })
+
+  it('warns that a game without a network profile may stay unmeasured', async () => {
+    monitor()
+    vi.mocked(getGames).mockResolvedValue([libraryGame(false)])
+    renderLive()
+    await waitFor(() => expect(listeners.status).toBeDefined())
+    emit(waitingStatus())
+
+    expect(await screen.findByText(/doesn't know this game's network yet/)).toBeVisible()
+  })
+
+  it('says nothing about the profile once the game has been measured', async () => {
+    monitor()
+    vi.mocked(getGames).mockResolvedValue([libraryGame(false)])
+    vi.mocked(getSessionMatches).mockResolvedValue(sessionMatches())
+    renderLive()
+    await waitFor(() => expect(listeners.status).toBeDefined())
+    emit(waitingStatus())
+
+    expect(await screen.findByText('Match 1')).toBeInTheDocument()
+    await waitFor(() => expect(getGames).toHaveBeenCalled())
+    expect(screen.queryByText(/doesn't know this game's network yet/)).not.toBeInTheDocument()
   })
 
   it('offers the usual route and the matches already played while waiting', async () => {

@@ -13,6 +13,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { TextField } from '@/components/ui/text-field'
 import { EmptyState } from '@/components/empty-state'
 import { Panel } from '@/components/panel'
+import { ReportProblemButton } from '@/components/report-problem-button'
 import { RouteStrip } from '@/components/route/route-strip'
 
 export const Route = createFileRoute('/help')({
@@ -95,6 +96,7 @@ function questions(): Question[] {
       question: m.help_faq_isp_q(),
       answer: m.help_faq_isp_a({ copy: m.session_copy_diagnostic() }),
     },
+    { id: 'games', question: m.help_faq_games_q(), answer: m.help_faq_games_a() },
     {
       id: 'add-game',
       question: m.help_faq_add_game_q(),
@@ -221,6 +223,16 @@ function HelpPage() {
             {m.help_search_empty_hint()}
           </EmptyState>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-[1_1_320px]">
+            <p className="text-ui text-foreground font-medium">{m.problem_report_label()}</p>
+            <p className="text-ui text-muted-foreground max-w-[65ch]">
+              {m.problem_report_description()}
+            </p>
+          </div>
+          <ReportProblemButton />
+        </div>
 
         <p className="text-label text-ink-subtle max-w-[72ch] font-normal">
           {m.help_data_attribution({ url: MAXMIND_URL })}

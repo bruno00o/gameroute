@@ -3,8 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import * as m from '@/paraglide/messages'
 import type { SessionMatch } from '@/types/backend'
 import { formatClock, formatDuration } from '@/lib/format'
+import { GAMES_LIMIT } from '@/lib/games'
 import { destinationName, ROUTE_DAYS } from '@/lib/route-history'
-import { getUsualRoute } from '@/lib/tauri'
+import { getGames, getUsualRoute } from '@/lib/tauri'
+import { Notice } from '@/components/notice'
 import { Panel } from '@/components/panel'
 import { RouteStrip } from '@/components/route/route-strip'
 import { StatusPill } from '@/components/status/status-pill'
@@ -19,13 +21,22 @@ function LiveWaiting({ gameName, matches }: LiveWaitingProps) {
     queryKey: ['sessions', 'usual-route', ROUTE_DAYS],
     queryFn: () => getUsualRoute(ROUTE_DAYS),
   })
+  const { data: games } = useQuery({
+    queryKey: ['games', 'profiles'],
+    queryFn: () => getGames(GAMES_LIMIT, 0),
+  })
   const usual = routes?.find(route => route.gameName === gameName)
+  const hasProfile = games?.some(game => game.name === gameName && game.profile)
+  const maybeUnmeasurable = routes && hasProfile === false && !usual && matches.length === 0
 
   return (
     <div data-slot="live-waiting" className="flex flex-col gap-4">
       <Panel label={m.live_waiting_detected({ game: gameName })}>
         <p className="text-body text-muted-foreground max-w-[62ch]">{m.live_waiting_body()}</p>
       </Panel>
+      {maybeUnmeasurable && (
+        <Notice title={m.live_waiting_unknown_title()}>{m.live_waiting_unknown_body()}</Notice>
+      )}
       {(usual || matches.length > 0) && (
         <div className="flex flex-wrap items-stretch gap-4">
           {usual && (

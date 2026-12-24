@@ -4,6 +4,7 @@ import { formatDay } from '@/lib/format'
 import { formatRouteMs } from '@/lib/route'
 
 export const SUMMARY_DAYS = 7
+export const GAMES_LIMIT = 1000
 
 const LAUNCHERS: Record<string, string> = { riot: 'Riot', steam: 'Steam', epic: 'Epic' }
 

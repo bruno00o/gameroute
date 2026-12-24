@@ -84,6 +84,17 @@ describe('Help', () => {
     expect(server).toHaveTextContent('median of up to 20 matches played before those 7 days')
   })
 
+  it('says which games are measured well and where to report a problem', async () => {
+    renderHelp()
+
+    await userEvent.setup().click(question(/Which games does GameRoute measure well/))
+    expect(
+      screen.getByText(/VALORANT, League of Legends and TFT: GameRoute recognises/)
+    ).toBeVisible()
+    expect(screen.getByText(/only measured if the game keeps a UDP exchange/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Report a problem' })).toBeInTheDocument()
+  })
+
   it('opens the first question and lets the others unfold', async () => {
     const user = userEvent.setup()
     renderHelp()

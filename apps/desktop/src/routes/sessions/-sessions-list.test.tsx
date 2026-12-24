@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-router', async importOriginal => ({
 vi.mock('@/lib/tauri', () => ({
   getSessionList: vi.fn(),
   openLogDir: vi.fn(() => Promise.resolve()),
+  openExternalUrl: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock('@/lib/export-csv', () => ({ exportSessionsList: vi.fn() }))
@@ -248,7 +249,7 @@ describe('Sessions list', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Couldn’t read your sessions.')
-    expect(alert).toHaveTextContent(/open the logs and attach them/)
+    expect(alert).toHaveTextContent(/report the problem/)
 
     listSessions.mockResolvedValue(page(rows))
     await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))

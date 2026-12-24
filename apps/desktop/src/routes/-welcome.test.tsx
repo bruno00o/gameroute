@@ -211,6 +211,7 @@ describe('Welcome flow', () => {
     expect(league).toBeChecked()
     expect(screen.getByRole('switch', { name: 'Rocket League' })).not.toBeChecked()
     expect(screen.getByText('Riot')).toBeInTheDocument()
+    expect(screen.getByText(/For other games, the measurement isn't guaranteed/)).toBeVisible()
 
     await userEvent.click(league)
     expect(toggleGameMonitored).toHaveBeenCalledWith(1, false)
