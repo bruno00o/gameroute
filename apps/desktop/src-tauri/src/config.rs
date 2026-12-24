@@ -248,6 +248,8 @@ pub const PIPE_CONNECT_ATTEMPTS: u32 = 4;
 
 pub const PIPE_BUSY_WAIT_MS: u32 = 2_000;
 
+pub const PIPE_RETRY_DELAY_MS: u64 = 200;
+
 /// Timeout (milliseconds) for traceroute via capture service (longer than capture).
 pub const TRACEROUTE_SERVICE_TIMEOUT_MS: u32 = 70_000;
 
