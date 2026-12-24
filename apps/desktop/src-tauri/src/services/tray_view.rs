@@ -189,10 +189,10 @@ fn words(lang: Locale) -> Words {
         Locale::Fr => Words {
             monitoring_off: "Surveillance arrêtée",
             no_game: "Aucun jeu ouvert",
-            waiting: "En attente du match",
+            waiting: "En attente d’une partie",
             measuring: "Mesure en cours",
             frozen: "Signal figé",
-            in_match: "En match",
+            in_match: "Partie en cours",
             up_to_hop: "jusqu'au saut",
             by_game: "mesuré par le jeu",
         },
@@ -389,7 +389,7 @@ mod tests {
         for (state, fr, en) in [
             (
                 LiveState::Waiting,
-                "En attente du match",
+                "En attente d’une partie",
                 "Waiting for the match",
             ),
             (LiveState::Measuring, "Mesure en cours", "Measuring"),
