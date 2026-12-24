@@ -33,6 +33,13 @@ describe('monitorLabel', () => {
     )
   })
 
+  it('waits for the match before saying that something is measured', () => {
+    const game = { isMonitoring: true, isManualMode: false, waiting: true }
+    expect(monitorLabel({ ...game, liveState: 'measuring' })).toBe('Waiting for the match')
+    expect(monitorLabel({ ...game, liveState: 'stale' })).toBe('Signal frozen')
+    expect(monitorLabel({ ...game, liveState: 'idle' })).toBe('Idle')
+  })
+
   it('does not call a manually picked program a match', () => {
     expect(monitorLabel({ liveState: 'live', isMonitoring: true, isManualMode: true })).toBe('Live')
   })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { selectLiveState, useMonitoringStore } from './monitoring-store'
-import type { MonitoringStatusResponse, ServerIpCapturedEvent } from '@/types/backend'
+import type { MonitoringStatusResponse } from '@/types/backend'
 
 const { getState } = useMonitoringStore
 
@@ -15,9 +15,6 @@ describe('monitoring-store initial state', () => {
     expect(state.currentGame).toBeNull()
     expect(state.isManualMode).toBe(false)
     expect(state.currentSessionId).toBeNull()
-    expect(state.seenIps.size).toBe(0)
-    expect(state.serverIpCount).toBe(0)
-    expect(state.lastServer).toBeNull()
   })
 })
 
@@ -94,86 +91,6 @@ describe('setStatus', () => {
   })
 })
 
-describe('addCapturedIp', () => {
-  it('adds an IP event and increments count', () => {
-    const event: ServerIpCapturedEvent = {
-      ip: '192.168.1.1',
-      port: 443,
-      protocol: 'tcp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: null,
-    }
-
-    getState().addCapturedIp(event)
-
-    expect(getState().seenIps.size).toBe(1)
-    expect(getState().seenIps.has('192.168.1.1')).toBe(true)
-    expect(getState().serverIpCount).toBe(1)
-  })
-
-  it('accumulates multiple IPs', () => {
-    getState().addCapturedIp({
-      ip: '10.0.0.1',
-      port: 80,
-      protocol: 'tcp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: null,
-    })
-    getState().addCapturedIp({
-      ip: '10.0.0.2',
-      port: 443,
-      protocol: 'udp',
-      capturedAt: '2026-01-31T10:00:05Z',
-      packetCount: null,
-    })
-
-    expect(getState().seenIps.size).toBe(2)
-    expect(getState().serverIpCount).toBe(2)
-  })
-
-  it('remembers the latest new server and ignores repeats', () => {
-    const first: ServerIpCapturedEvent = {
-      ip: '203.0.113.200',
-      port: 7220,
-      protocol: 'udp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: 12,
-    }
-    const second: ServerIpCapturedEvent = { ...first, ip: '203.0.113.201', port: 7221 }
-
-    getState().addCapturedIp(first)
-    getState().addCapturedIp(second)
-    getState().addCapturedIp({ ...first, capturedAt: '2026-01-31T10:00:09Z' })
-
-    expect(getState().lastServer).toBe(second)
-  })
-})
-
-describe('clearCapturedIps', () => {
-  it('resets captured IPs and count', () => {
-    getState().addCapturedIp({
-      ip: '10.0.0.1',
-      port: 80,
-      protocol: 'tcp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: null,
-    })
-    getState().addCapturedIp({
-      ip: '10.0.0.2',
-      port: 443,
-      protocol: 'udp',
-      capturedAt: '2026-01-31T10:00:05Z',
-      packetCount: null,
-    })
-
-    getState().clearCapturedIps()
-
-    expect(getState().seenIps.size).toBe(0)
-    expect(getState().serverIpCount).toBe(0)
-    expect(getState().lastServer).toBeNull()
-  })
-})
-
 describe('reset', () => {
   it('resets to initial state', () => {
     getState().setStatus({
@@ -189,13 +106,6 @@ describe('reset', () => {
       isManualMode: false,
       currentSessionId: 42,
     })
-    getState().addCapturedIp({
-      ip: '10.0.0.1',
-      port: 80,
-      protocol: 'tcp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: null,
-    })
 
     getState().reset()
 
@@ -203,9 +113,6 @@ describe('reset', () => {
     expect(getState().currentGame).toBeNull()
     expect(getState().isManualMode).toBe(false)
     expect(getState().currentSessionId).toBeNull()
-    expect(getState().seenIps.size).toBe(0)
-    expect(getState().serverIpCount).toBe(0)
-    expect(getState().lastServer).toBeNull()
   })
 })
 
@@ -220,35 +127,21 @@ describe('selectLiveState', () => {
   }
 
   it('is idle while stopped or without a game', () => {
-    expect(selectLiveState({ isMonitoring: false, currentGame: null, serverIpCount: 0 })).toBe(
-      'idle'
-    )
-    expect(selectLiveState({ isMonitoring: false, currentGame: game, serverIpCount: 2 })).toBe(
-      'idle'
-    )
-    expect(selectLiveState({ isMonitoring: true, currentGame: null, serverIpCount: 0 })).toBe(
-      'idle'
-    )
+    expect(selectLiveState({ isMonitoring: false, currentGame: null }, 'waiting')).toBe('idle')
+    expect(selectLiveState({ isMonitoring: false, currentGame: game }, 'live')).toBe('idle')
+    expect(selectLiveState({ isMonitoring: true, currentGame: null }, 'waiting')).toBe('idle')
   })
 
-  it('waits for the match until a server is captured', () => {
-    expect(selectLiveState({ isMonitoring: true, currentGame: game, serverIpCount: 0 })).toBe(
-      'measuring'
-    )
-  })
-
-  it('is live once a game server is captured', () => {
-    expect(selectLiveState({ isMonitoring: true, currentGame: game, serverIpCount: 1 })).toBe(
-      'live'
-    )
+  it('is live only while the backend follows a match', () => {
+    const open = { isMonitoring: true, currentGame: game }
+    expect(selectLiveState(open, 'waiting')).toBe('measuring')
+    expect(selectLiveState(open, 'measuring')).toBe('measuring')
+    expect(selectLiveState(open, 'live')).toBe('live')
+    expect(selectLiveState(open, 'frozen')).toBe('stale')
   })
 
   it('freezes when the capture service stops answering during a game', () => {
-    expect(
-      selectLiveState({ isMonitoring: true, currentGame: game, serverIpCount: 1 }, false)
-    ).toBe('stale')
-    expect(
-      selectLiveState({ isMonitoring: true, currentGame: null, serverIpCount: 0 }, false)
-    ).toBe('idle')
+    expect(selectLiveState({ isMonitoring: true, currentGame: game }, 'live', false)).toBe('stale')
+    expect(selectLiveState({ isMonitoring: true, currentGame: null }, 'live', false)).toBe('idle')
   })
 })

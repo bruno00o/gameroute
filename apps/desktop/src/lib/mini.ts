@@ -37,7 +37,7 @@ export function appendSample(samples: MiniSample[], next: MiniSample): MiniSampl
   return [...samples.filter(sample => sample.at >= from && sample.at < next.at), next]
 }
 
-const badgeStates: Record<LiveState, BadgeState> = {
+export const badgeStates: Record<LiveState, BadgeState> = {
   live: 'live',
   measuring: 'measuring',
   waiting: 'measuring',
