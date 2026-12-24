@@ -2,7 +2,7 @@ use super::insights::{IncidentCause, PingBasis, PingSource, UsualPing};
 use super::live_probe::BeaconProvider;
 use super::severity::Severity;
 use super::traceroute::RouteZone;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,7 +67,7 @@ pub struct LiveReading {
     pub fresh: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FaultZone {
     Home,
@@ -165,7 +165,7 @@ pub struct LiveStatus {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchIncident {
     pub id: i64,

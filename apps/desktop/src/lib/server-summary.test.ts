@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ServerIncident, ServerSummaryItem } from '@/types/backend'
-import { homeVerdict, incidentWhen } from '@/lib/server-summary'
+import { homeVerdict, incidentCause, incidentWhen } from '@/lib/server-summary'
 
 const NB = ' '
 const local = (day: number, hours: number, minutes = 0) =>
@@ -27,9 +27,18 @@ function incident(overrides: Partial<ServerIncident> = {}): ServerIncident {
     pingMs: 41.6,
     usual: { medianMs: 17.2, sampleCount: 20 },
     lossPct: 0,
+    jitterMs: null,
     ...overrides,
   }
 }
+
+describe('incidentCause', () => {
+  it('names the figure that crossed its threshold', () => {
+    expect(incidentCause(incident())).toBe(`Ping ≥${NB}42${NB}ms against ≥${NB}17${NB}ms usually`)
+    expect(incidentCause(incident({ cause: 'loss', lossPct: 10.1 }))).toBe('10% loss')
+    expect(incidentCause(incident({ cause: 'jitter', jitterMs: 20.4 }))).toBe(`20.4${NB}ms jitter`)
+  })
+})
 
 function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
   return {

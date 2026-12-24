@@ -21,6 +21,7 @@ use crate::models::MonitoringState;
 use crate::services::capture_health;
 use crate::services::live_probe::plan::{active_match, latest_trace};
 use crate::services::live_probe::{asn_of, session_is_live};
+use crate::services::matches::LiveRecords;
 use crate::services::route_model::attach_routes;
 use crate::services::usual::{match_history, parse};
 use chrono::{DateTime, Duration, Utc};
@@ -217,6 +218,7 @@ async fn load_history(ctx: &MatchContext, now: DateTime<Utc>) -> LiveHistory {
                 &traceroutes,
                 pings.as_deref(),
                 metadata.as_deref(),
+                &LiveRecords::stored(),
             )
             .await
             {

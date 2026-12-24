@@ -267,6 +267,7 @@ describe('Games', () => {
           pingMs: 40,
           usual: { medianMs: 12, sampleCount: 18 },
           lossPct: 3,
+          jitterMs: null,
         },
       }),
     ])

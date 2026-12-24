@@ -9,8 +9,7 @@ import type {
   Severity,
 } from '@/types/backend'
 import { formatDuration, formatElapsed, formatMs, formatNumber } from '@/lib/format'
-import { formatLoss, severityRank } from '@/lib/matches'
-import { shortOperatorName } from '@/lib/operators'
+import { formatLoss, incidentWhere, severityRank } from '@/lib/matches'
 import { formatRouteMs, segmentAt, segmentName, zoneLabel } from '@/lib/route'
 
 const RECENT_MATCH_MS = 60 * 60_000
@@ -34,26 +33,6 @@ export function formatAt(recap: MatchRecap, iso: string): string {
 export function incidentSecs(incident: MatchIncident, recap: MatchRecap): number {
   const end = Date.parse(incident.endedAt ?? recap.endedAt)
   return Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000))
-}
-
-export function incidentWhere(incident: MatchIncident): string | null {
-  const operator = shortOperatorName(incident.operator)
-  switch (incident.zone) {
-    case 'home':
-      return m.recap_where_home()
-    case 'isp':
-      return m.recap_where_isp()
-    case 'transit':
-      return operator ? m.recap_where_operator({ operator }) : m.recap_where_transit()
-    case 'service':
-      return m.recap_where_service()
-    case 'after_isp':
-      return m.recap_where_after_isp()
-    case 'not_home':
-      return m.recap_where_not_home()
-    default:
-      return null
-  }
 }
 
 export function incidentBasisNote(basis: PingBasis): string | null {

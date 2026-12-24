@@ -110,7 +110,7 @@ describe('RecapScreen', () => {
     })
 
     expect(document.querySelector('[data-slot=verdict]')).toHaveAttribute('data-status', 'ok')
-    expect(screen.getByText(/No incident: everything measured/)).toBeInTheDocument()
+    expect(screen.getByText(/No confirmed incident during the match/)).toBeInTheDocument()
     expect(document.querySelectorAll('[data-status=degraded]')).toHaveLength(0)
   })
 

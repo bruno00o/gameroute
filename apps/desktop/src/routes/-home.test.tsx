@@ -82,6 +82,7 @@ function incident(overrides: Partial<ServerIncident> = {}): ServerIncident {
     pingMs: 41.6,
     usual: { medianMs: 17.2, sampleCount: 20 },
     lossPct: 0,
+    jitterMs: null,
     ...overrides,
   }
 }

@@ -13,7 +13,7 @@ use crate::models::route_history::{
 use crate::models::severity::Severity;
 use crate::models::traceroute::{OperatorRoute, RouteSegment, RouteZone};
 use crate::models::traceroute_record::TracerouteWithHops;
-use crate::services::matches::{median, reported_at_server};
+use crate::services::matches::{median, reported_at_server, LiveRecords};
 use crate::services::route_model::attach_routes;
 use crate::services::usual::{match_history, MatchHistory, PingSample, SampleId};
 use chrono::{DateTime, FixedOffset, Utc};
@@ -410,7 +410,15 @@ pub async fn route_history(
     metadata: Option<&IpMetadataRepository>,
     since: DateTime<Utc>,
 ) -> Result<RouteHistory, DbError> {
-    let history = match_history(analytics, periods, traceroutes, None, metadata).await?;
+    let history = match_history(
+        analytics,
+        periods,
+        traceroutes,
+        None,
+        metadata,
+        &LiveRecords::default(),
+    )
+    .await?;
     let since = since.fixed_offset();
 
     let samples: HashMap<i64, (&str, &PingSample)> = history

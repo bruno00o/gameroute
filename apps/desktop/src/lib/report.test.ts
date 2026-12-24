@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { DbHop, OperatorRoute, SessionMatch } from '@/types/backend'
 import { gameMeasuredCase, lossyCase, regionContextCase, sources } from '@/test/report-fixtures'
-import { measure, sessionDetail, sessionMatches } from '@/test/session-fixtures'
+import { at, measure, recapIncident, sessionDetail, sessionMatches } from '@/test/session-fixtures'
 import {
   defaultReportSelection,
   reportCandidateKey,
@@ -70,6 +70,37 @@ describe('reportText', () => {
       Local connection type (Wi-Fi or cable): not measured.
       Local network addresses are not included in this report."
     `)
+  })
+
+  it('reports the incidents and the loss measured during the match, not the clean trace', () => {
+    const matches = sessionMatches().map(match =>
+      match.number === 2
+        ? {
+            ...match,
+            status: 'critical' as const,
+            liveLossPct: 5.6,
+            incidents: [
+              recapIncident({ status: 'critical', lossPct: 10.1, pingMs: 3.3, operator: 'SFR SA' }),
+              recapIncident({ id: 2, startedAt: at(16, 12), endedAt: at(16, 14) }),
+            ],
+          }
+        : match
+    )
+    const text = reportText(sources(sessionDetail(), matches, [2]), {
+      ...full,
+      hops: false,
+      locale: 'en',
+    })
+
+    expect(text).toContain(
+      'VALORANT, Sep 13, match 2: 2 incidents measured during the match, the worst from 16:06 to 16:07 (10% loss, ping ≥ 3.3 ms, Your ISP, SFR).'
+    )
+    expect(text).toContain('Loss measured during the match: 5.6%')
+    expect(text).toContain('Incident from 16:12 to 16:14: 4% loss, ping ≥ 31 ms, Your ISP')
+    expect(text).toContain('Incidents and the loss measured during the match come from one probe')
+    expect(text).not.toContain('No persistent loss')
+    expect(text).not.toContain('Persistent loss: none')
+    expect(text).not.toContain('Each figure comes from one trace')
   })
 
   it('writes the same report in French', () => {

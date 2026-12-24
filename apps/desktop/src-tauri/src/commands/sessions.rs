@@ -12,6 +12,7 @@ use crate::models::recap::MatchRecap;
 use crate::models::session::{SessionDetail, SessionListFilter, SessionListPage, SessionMatch};
 use crate::models::traceroute_record::TracerouteWithHops;
 use crate::services::live_probe::{self, attach::attach_live_measures};
+use crate::services::matches::LiveRecords;
 use crate::services::recap::{build_recap, RecapInput};
 use crate::services::trace_targets::select_session_targets;
 use crate::services::usual::{match_history, MatchHistory};
@@ -86,9 +87,10 @@ async fn rated_history() -> Result<MatchHistory, CommandError> {
         &traceroutes,
         game_pings.as_deref(),
         metadata.as_deref(),
+        &LiveRecords::stored(),
     )
     .await
-        .map_err(|e| CommandError::internal(e.to_string()))
+    .map_err(|e| CommandError::internal(e.to_string()))
 }
 
 #[tauri::command]
@@ -243,7 +245,7 @@ pub async fn get_match_recap(
     };
     let incidents = match get_match_incident_repository() {
         Some(repo) => repo
-            .get_for_session(session_id)
+            .get_confirmed(&[session_id])
             .await
             .map_err(|e| CommandError::internal(e.to_string()))?,
         None => Vec::new(),
@@ -523,6 +525,7 @@ mod tests {
                 &self.traceroutes,
                 None,
                 None,
+                &LiveRecords::default(),
             )
             .await
             .unwrap()

@@ -9,12 +9,12 @@ import {
   riotRoute,
   sessionMatches,
 } from '@/test/session-fixtures'
+import { incidentWhere } from '@/lib/matches'
 import {
   hasRecap,
   incidentBasisNote,
   incidentSecs,
   incidentValues,
-  incidentWhere,
   matchStartingAt,
   pointLabel,
   pointVolume,

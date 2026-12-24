@@ -3,7 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SessionMatch } from '@/types/backend'
-import { measure, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
+import {
+  measure,
+  recapIncident,
+  sessionDetail,
+  sessionMatches,
+  thresholds,
+} from '@/test/session-fixtures'
 import { MatchScreen, type MatchScreenProps } from './match-screen'
 
 vi.mock('@/lib/tauri', () => ({ resolveAsn: vi.fn(() => new Promise(() => {})) }))
@@ -42,6 +48,22 @@ describe('MatchScreen', () => {
     expect(screen.getByText('6:36, Riot Games, UDP 7284')).toBeInTheDocument()
     expect(headerStatus()).toHaveAttribute('data-status', 'ok')
     expect(screen.queryByText(/Los Angeles/)).toBeNull()
+  })
+
+  it('explains the status of a match watched live with its incident', () => {
+    renderMatch(2, {
+      matches: sessionMatches().map(match =>
+        match.number === 2
+          ? { ...match, status: 'degraded', liveLossPct: 1.3, incidents: [recapIncident()] }
+          : match
+      ),
+    })
+
+    expect(headerStatus()).toHaveAttribute('data-status', 'degraded')
+    expect(fact(region('This match'), 'Loss')).toHaveTextContent('1.3%')
+    const why = region('Why this status')
+    expect(why).toHaveTextContent('40 s incident at your ISP at 16:06: 4% loss')
+    expect(why).toHaveTextContent('This match was watched live')
   })
 
   it('gives the figures of the trace with their source', () => {

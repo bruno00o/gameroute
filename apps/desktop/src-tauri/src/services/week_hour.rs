@@ -7,7 +7,7 @@ use crate::db::traceroutes::TracerouteRepository;
 use crate::db::DbError;
 use crate::models::insights::{PingBasis, PingSource, WeekHourCell, WeekHourGame, WeekHourGrid};
 use crate::models::severity::Severity;
-use crate::services::matches::median;
+use crate::services::matches::{median, LiveRecords};
 use crate::services::usual::{assess, assessments, match_history, parse, Assessment, PingSample};
 use crate::services::usual::{SampleId, ServerMatch};
 use chrono::{DateTime, Datelike, FixedOffset, Local, SecondsFormat, TimeZone, Timelike, Utc};
@@ -156,7 +156,16 @@ pub async fn week_hour_grid(
     metadata: Option<&IpMetadataRepository>,
     since: DateTime<Utc>,
 ) -> Result<WeekHourGrid, DbError> {
-    let history = match_history(analytics, periods, traceroutes, game_pings, metadata).await?;
+    let live = LiveRecords::stored();
+    let history = match_history(
+        analytics,
+        periods,
+        traceroutes,
+        game_pings,
+        metadata,
+        &live,
+    )
+    .await?;
     Ok(WeekHourGrid {
         since: since.to_rfc3339_opts(SecondsFormat::Secs, true),
         usual_min_samples: USUAL_PING_MIN_SAMPLES as u32,

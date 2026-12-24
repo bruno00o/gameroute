@@ -6,6 +6,7 @@ import { gameMeasuredCase, lossyCase, sources } from '@/test/report-fixtures'
 import {
   at,
   measure,
+  recapIncident,
   riotRoute,
   RIOT,
   sessionDetail,
@@ -230,6 +231,23 @@ describe('buildSharePayload', () => {
 
     expect(payload.matches[0]).toMatchObject({ status: 'critical', reason: 'loss' })
     expect(payload.verdict.status).toBe('critical')
+  })
+
+  it('shares the status and the loss measured during the match', () => {
+    const matches = sessionMatches().map(match =>
+      match.number === 2
+        ? {
+            ...match,
+            status: 'critical' as const,
+            liveLossPct: 5.6,
+            incidents: [recapIncident({ status: 'critical', lossPct: 10.1 })],
+          }
+        : match
+    )
+    const payload = buildSharePayload(sources(sessionDetail(), matches, [2]), options)
+
+    expect(payload.matches[0]).toMatchObject({ status: 'critical', reason: 'loss', lossPct: 5.6 })
+    expect(payload.verdict).toEqual({ status: 'critical', zone: 'isp' })
   })
 
   it('leaves an unmeasured match without figures', () => {

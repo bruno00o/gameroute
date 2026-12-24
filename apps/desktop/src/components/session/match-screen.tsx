@@ -18,6 +18,7 @@ import {
   formatLoss,
   formatUsualPing,
   matchMeasure,
+  measuresNote,
   measuredPoint,
   pingSourceNote,
   regionPingsText,
@@ -128,7 +129,7 @@ function MatchFacts({
   }
 
   const worst = traceroute?.hops.find(hop => hop.hopNumber === trace.measuredHop)?.latencyMax
-  const note = detailed ? m.matches_note() : m.matches_note_simple()
+  const note = measuresNote([match], detailed)
 
   return (
     <Panel
@@ -243,10 +244,13 @@ function StatusReason({
       : usual
         ? m.match_why_body_usual({ usual, count: String(trace.usual!.sampleCount) })
         : m.match_why_body()
+  const live = match.liveLossPct != null || match.incidents.length > 0
 
   return (
     <Panel tone="sunken" label={m.match_why_label()} title={statusReason(match, thresholds)}>
-      <p className="text-ui text-muted-foreground max-w-[60ch]">{body}</p>
+      <p className="text-ui text-muted-foreground max-w-[60ch]">
+        {live ? `${body} ${m.match_why_live()}` : body}
+      </p>
       {thresholds && (
         <dl
           aria-label={m.match_why_thresholds()}
