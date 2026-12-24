@@ -656,7 +656,7 @@
   "settings_mini_title": "Mini-fenêtre",
   "settings_mini_description": "Une petite fenêtre avec le ping et le statut de la partie en cours. Elle ne s'ouvre que si vous le demandez et ne prend jamais le focus du jeu.",
   "settings_mini_show": "Afficher la mini-fenêtre",
-  "settings_mini_show_description": "Aussi depuis l'icône de GameRoute dans la zone de notification.",
+  "settings_mini_show_description": "Aussi depuis l'écran « En direct » et l'icône de GameRoute dans la zone de notification.",
   "settings_mini_show_error": "Impossible d'ouvrir la mini-fenêtre.",
   "settings_mini_on_top": "Garder au-dessus des autres fenêtres",
   "settings_mini_on_top_description": "Pour la voir par-dessus un jeu en plein écran fenêtré ou sans bordure. En plein écran exclusif, Windows peut réduire le jeu : laissez désactivé.",

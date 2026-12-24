@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/empty-state'
 import { FrozenNotice } from '@/components/live/frozen-notice'
 import { LiveMatch } from '@/components/live/live-match'
 import { LiveWaiting } from '@/components/live/live-waiting'
+import { MiniWindowButton } from '@/components/mini/mini-window-button'
 import { Panel } from '@/components/panel'
 import { SessionHeader } from '@/components/session/session-screen'
 
@@ -58,7 +59,7 @@ function LivePage() {
   if (screen === 'idle') {
     return (
       <div className="h-full overflow-y-auto">
-        <SessionHeader title={m.nav_live()} facts={[]} />
+        <SessionHeader title={m.nav_live()} facts={[]} actions={<MiniWindowButton />} />
         <div className="px-4 pt-5 pb-6 sm:px-6">
           <Panel>
             <EmptyState title={m.live_idle_title()}>{m.live_idle_body()}</EmptyState>
@@ -72,7 +73,11 @@ function LivePage() {
     const gameName = status?.gameName ?? currentGame?.gameName ?? ''
     return (
       <div className="h-full overflow-y-auto">
-        <SessionHeader title={m.live_waiting_title()} facts={gameName ? [gameName] : []} />
+        <SessionHeader
+          title={m.live_waiting_title()}
+          facts={gameName ? [gameName] : []}
+          actions={<MiniWindowButton />}
+        />
         <div className="px-4 pt-5 pb-6 sm:px-6">
           <LiveWaiting gameName={gameName} matches={matches ?? []} />
         </div>
@@ -88,7 +93,11 @@ function LivePage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <SessionHeader title={title} facts={match ? [flowServerLabel(match)] : []} />
+      <SessionHeader
+        title={title}
+        facts={match ? [flowServerLabel(match)] : []}
+        actions={<MiniWindowButton />}
+      />
       <div className="flex flex-col gap-4 px-4 pt-5 pb-6 sm:px-6">
         {screen === 'frozen' && (
           <FrozenNotice status={status} serviceBanner={!isServiceRunning && !isLoading} />

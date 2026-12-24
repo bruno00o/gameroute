@@ -143,10 +143,12 @@ pub fn state<R: Runtime>(app: &AppHandle<R>) -> MiniState {
 }
 
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> Result<(), MiniWindowError> {
-    if is_open(app) {
+    let settings = store(app)?.get();
+    if let Some(window) = find(app) {
+        window.set_always_on_top(true)?;
+        window.set_always_on_top(settings.mini_always_on_top)?;
         return Ok(());
     }
-    let settings = store(app)?.get();
     let size = size_for(settings.mini_collapsed);
     let areas: Vec<Area> = app
         .available_monitors()

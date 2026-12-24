@@ -656,7 +656,7 @@
   "settings_mini_title": "Miniventana",
   "settings_mini_description": "Una pequeña ventana con el ping y el estado de la partida en curso. Solo se abre cuando lo pides y nunca quita el foco al juego.",
   "settings_mini_show": "Mostrar la miniventana",
-  "settings_mini_show_description": "También desde el icono de GameRoute en el área de notificación.",
+  "settings_mini_show_description": "También desde la pantalla «En directo» y el icono de GameRoute en el área de notificación.",
   "settings_mini_show_error": "No se pudo abrir la miniventana.",
   "settings_mini_on_top": "Mantener encima de las demás ventanas",
   "settings_mini_on_top_description": "Para verla encima de un juego en pantalla completa en ventana o sin bordes. En pantalla completa exclusiva, Windows puede minimizar el juego: déjalo desactivado.",

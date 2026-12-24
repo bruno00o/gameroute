@@ -656,7 +656,7 @@
   "settings_mini_title": "Mini window",
   "settings_mini_description": "A small window with the ping and status of the running match. It only opens when you ask and never takes focus from the game.",
   "settings_mini_show": "Show the mini window",
-  "settings_mini_show_description": "Also from the GameRoute icon in the notification area.",
+  "settings_mini_show_description": "Also from the “Live” screen and the GameRoute icon in the notification area.",
   "settings_mini_show_error": "Could not open the mini window.",
   "settings_mini_on_top": "Keep above other windows",
   "settings_mini_on_top_description": "Shows it over a game in borderless or windowed fullscreen. In exclusive fullscreen, Windows may minimize the game: leave this off.",
