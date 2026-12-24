@@ -114,30 +114,30 @@ describe('reportText', () => {
 
     expect(text).toMatchInlineSnapshot(`
       "Rapport de connexion GameRoute
-      Préparé le 8 octobre 2026 à 14:32, À l'attention du support SFR
+      Préparé le 8 octobre 2026 à 14:32, À l’attention du support SFR
 
       Résumé
       1 partie : VALORANT, 13 sept.
-      Aucune perte persistante jusqu'au dernier routeur qui répond.
+      Aucune perte persistante jusqu’au dernier routeur qui répond.
 
       Parties
 
       VALORANT, 13 sept., partie 2
         Heure : 15:54 → 16:25 (31 min 12 s)
         Serveur : Riot Games (AS6507), 162.249.72.5, UDP 7323
-        Ping : ≥ 18 ms, mesuré jusqu'au saut 3 (RETN)
+        Ping : ≥ 18 ms, mesuré jusqu’au saut 3 (RETN)
         Perte persistante : aucune
         Gigue : 1,0 ms (écart entre 3 sondes)
         Trace : lancée pendant la partie 1
         Route : Chez vous +0,6 ms → Votre FAI, SFR (AS15557) +3,0 ms → Transit, RETN (AS9002) +14 ms → Riot Games (ne répond pas aux pings) = ≥ 18 ms
 
       Limites de la mesure
-      Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
-      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
+      Chaque chiffre vient d’une trace par serveur (3 sondes par saut) lancée pendant la session, pas d’une mesure continue. Le ping est l’aller-retour jusqu’au dernier routeur qui répond ; la gigue est l’écart entre les 3 sondes.
+      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s’arrête au dernier routeur qui répond (saut 3, RETN).
+      Une perte n’est retenue que si chaque routeur qui répond, d’un point de la route jusqu’au dernier, perd au moins deux sondes. La perte d’un routeur isolé n’est pas comptée.
 
       Contexte local
-      Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
+      Mesures faites depuis l’ordinateur du joueur, sous Windows, avec GameRoute.
       Type de connexion locale (Wi-Fi ou câble) : non mesuré.
       Les adresses du réseau local ne figurent pas dans ce rapport."
     `)
@@ -250,11 +250,11 @@ describe('reportText', () => {
 
     expect(text).toMatchInlineSnapshot(`
       "Rapport de connexion GameRoute
-      Préparé le 8 octobre 2026 à 14:32, À l'attention du support SFR
+      Préparé le 8 octobre 2026 à 14:32, À l’attention du support SFR
 
       Résumé
       2 parties : VALORANT, 13 sept.
-      VALORANT, 13 sept., partie 1 : perte persistante de 33 % jusqu'au dernier routeur qui répond, à partir du saut 3 (RETN), après SFR.
+      VALORANT, 13 sept., partie 1 : perte persistante de 33 % jusqu’au dernier routeur qui répond, à partir du saut 3 (RETN), après SFR.
       Aucune perte persistante sur les autres parties mesurées.
       Ping : de ≥ 18 ms à ≥ 38 ms.
 
@@ -263,24 +263,24 @@ describe('reportText', () => {
       VALORANT, 13 sept., partie 1
         Heure : 15:45 → 15:51 (6 min 36 s)
         Serveur : Riot Games (AS6507), 162.249.72.5, UDP 7284
-        Ping : ≥ 38 ms, mesuré jusqu'au saut 6 (RETN), habituel ≥ 18 ms (médiane de 12 mesures)
+        Ping : ≥ 38 ms, mesuré jusqu’au saut 6 (RETN), habituel ≥ 18 ms (médiane de 12 mesures)
         Perte persistante : 33 %, à partir du saut 3 (RETN), après SFR
         Gigue : 6,8 ms (écart entre 3 sondes)
         Trace : lancée 3:00 après le début de la partie
         Route : Chez vous +0,6 ms → Votre FAI, SFR (AS15557) +3,0 ms → Transit, RETN (AS9002) +14 ms → Riot Games (ne répond pas aux pings) = ≥ 38 ms
         Sauts :
           1. Chez vous, 0,6 ms
-          2. SFR, bas1.paris.sfr.net (77.136.10.6), 4,4 ms. Ignore une partie des pings, c'est normal.
+          2. SFR, bas1.paris.sfr.net (77.136.10.6), 4,4 ms. Ignore une partie des pings, c’est normal.
           3. RETN, ae1-9.rt.th2.par.fr.retn.net (87.245.233.46), 18,5 ms, perte 33 % (persistante)
           4. RETN, 87.245.240.1, 20,1 ms, perte 33 % (persistante)
-          5. RETN. Ce routeur ne répond pas aux pings, c'est normal.
+          5. RETN. Ce routeur ne répond pas aux pings, c’est normal.
           6. RETN, 87.245.250.9, 38,4 ms, perte 33 % (persistante)
-          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c'est normal.
+          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c’est normal.
 
       VALORANT, 13 sept., partie 2
         Heure : 15:54 → 16:25 (31 min 12 s)
         Serveur : Riot Games (AS6507), 162.249.72.5, UDP 7323
-        Ping : ≥ 18 ms, mesuré jusqu'au saut 3 (RETN)
+        Ping : ≥ 18 ms, mesuré jusqu’au saut 3 (RETN)
         Perte persistante : aucune
         Gigue : 1,0 ms (écart entre 3 sondes)
         Trace : lancée pendant la partie 1
@@ -289,17 +289,17 @@ describe('reportText', () => {
           1. Chez vous, 0,6 ms
           2. SFR, 77.136.10.6, 3,6 ms
           3. RETN, 87.245.233.46, 17,6 ms
-          4. RETN. Ce routeur ne répond pas aux pings, c'est normal.
-          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c'est normal.
+          4. RETN. Ce routeur ne répond pas aux pings, c’est normal.
+          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c’est normal.
 
       Limites de la mesure
-      Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
-      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 6, RETN; saut 3, RETN).
+      Chaque chiffre vient d’une trace par serveur (3 sondes par saut) lancée pendant la session, pas d’une mesure continue. Le ping est l’aller-retour jusqu’au dernier routeur qui répond ; la gigue est l’écart entre les 3 sondes.
+      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s’arrête au dernier routeur qui répond (saut 6, RETN; saut 3, RETN).
       Un routeur qui ne répond pas aux pings, ou qui en ignore une partie, est courant : ces sauts sont marqués « normal » et ne comptent pas comme une perte.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n’est retenue que si chaque routeur qui répond, d’un point de la route jusqu’au dernier, perd au moins deux sondes. La perte d’un routeur isolé n’est pas comptée.
 
       Contexte local
-      Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
+      Mesures faites depuis l’ordinateur du joueur, sous Windows, avec GameRoute.
       Type de connexion locale (Wi-Fi ou câble) : non mesuré.
       Les adresses du réseau local ne figurent pas dans ce rapport."
     `)
@@ -416,21 +416,21 @@ describe('reportText', () => {
 
       Résumé
       1 partie : VALORANT, 13 sept.
-      1 partie sans mesure : aucune trace n'a abouti.
+      1 partie sans mesure : aucune trace n’a abouti.
 
       Parties
 
       VALORANT, 13 sept., partie 3
         Heure : 16:27 → 17:09 (42 min 36 s)
         Serveur : Riot Games (AS6507), 185.40.64.1, UDP 7220
-        Mesure : aucune trace n'a abouti pour ce serveur.
+        Mesure : aucune trace n’a abouti pour ce serveur.
 
       Limites de la mesure
-      Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
+      Chaque chiffre vient d’une trace par serveur (3 sondes par saut) lancée pendant la session, pas d’une mesure continue. Le ping est l’aller-retour jusqu’au dernier routeur qui répond ; la gigue est l’écart entre les 3 sondes.
+      Une perte n’est retenue que si chaque routeur qui répond, d’un point de la route jusqu’au dernier, perd au moins deux sondes. La perte d’un routeur isolé n’est pas comptée.
 
       Contexte local
-      Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
+      Mesures faites depuis l’ordinateur du joueur, sous Windows, avec GameRoute.
       Type de connexion locale (Wi-Fi ou câble) : non mesuré.
       Les adresses du réseau local ne figurent pas dans ce rapport."
     `)
@@ -480,7 +480,7 @@ describe('reportText', () => {
     `)
     expect(reportText([], { ...full, locale: 'fr' })).toMatchInlineSnapshot(`
       "Rapport de connexion GameRoute
-      Préparé le 8 octobre 2026 à 14:32, À l'attention du support du fournisseur d'accès
+      Préparé le 8 octobre 2026 à 14:32, À l’attention du support du fournisseur d’accès
 
       Aucune partie sélectionnée."
     `)
@@ -615,7 +615,7 @@ describe('reportText with a ping measured by the game', () => {
 
     expect(text).toMatchInlineSnapshot(`
       "Rapport de connexion GameRoute
-      Préparé le 8 octobre 2026 à 14:32, À l'attention du support SFR
+      Préparé le 8 octobre 2026 à 14:32, À l’attention du support SFR
 
       Résumé
       1 partie : League of Legends, 13 sept.
@@ -636,18 +636,18 @@ describe('reportText with a ping measured by the game', () => {
           1. Chez vous, 0,6 ms
           2. SFR, 77.136.10.6, 3,6 ms
           3. RETN, 87.245.233.46, 17,6 ms
-          4. RETN. Ce routeur ne répond pas aux pings, c'est normal.
-          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c'est normal.
+          4. RETN. Ce routeur ne répond pas aux pings, c’est normal.
+          Serveur du jeu, 162.249.72.5. Ce routeur ne répond pas aux pings, c’est normal.
 
       Limites de la mesure
-      Les valeurs « mesuré par le jeu » sont des relevés du jeu pendant la partie : ping aller-retour jusqu'au serveur (médiane des relevés), gigue et paquets perdus.
-      La route, les sauts et la perte persistante viennent d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Sans mesure du jeu, le ping est l'aller-retour jusqu'au dernier routeur qui répond et la gigue l'écart entre les 3 sondes.
-      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
+      Les valeurs « mesuré par le jeu » sont des relevés du jeu pendant la partie : ping aller-retour jusqu’au serveur (médiane des relevés), gigue et paquets perdus.
+      La route, les sauts et la perte persistante viennent d’une trace par serveur (3 sondes par saut) lancée pendant la session, pas d’une mesure continue. Sans mesure du jeu, le ping est l’aller-retour jusqu’au dernier routeur qui répond et la gigue l’écart entre les 3 sondes.
+      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s’arrête au dernier routeur qui répond (saut 3, RETN).
       Un routeur qui ne répond pas aux pings, ou qui en ignore une partie, est courant : ces sauts sont marqués « normal » et ne comptent pas comme une perte.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n’est retenue que si chaque routeur qui répond, d’un point de la route jusqu’au dernier, perd au moins deux sondes. La perte d’un routeur isolé n’est pas comptée.
 
       Contexte local
-      Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
+      Mesures faites depuis l’ordinateur du joueur, sous Windows, avec GameRoute.
       Type de connexion locale (Wi-Fi ou câble) : non mesuré.
       Les adresses du réseau local ne figurent pas dans ce rapport."
     `)
@@ -691,18 +691,18 @@ describe('reportText with a ping measured by the game', () => {
     `)
     expect(fr).toMatchInlineSnapshot(`
       "Rapport de connexion GameRoute
-      Préparé le 8 octobre 2026 à 14:32, À l'attention du support SFR
+      Préparé le 8 octobre 2026 à 14:32, À l’attention du support SFR
 
       Résumé
       1 partie : VALORANT, 13 sept.
-      Aucune perte persistante jusqu'au dernier routeur qui répond.
+      Aucune perte persistante jusqu’au dernier routeur qui répond.
 
       Parties
 
       VALORANT, 13 sept., partie 2
         Heure : 15:54 → 16:25 (31 min 12 s)
         Serveur : Riot Games (AS6507), 162.249.72.5, UDP 7323
-        Ping : ≥ 18 ms, mesuré jusqu'au saut 3 (RETN)
+        Ping : ≥ 18 ms, mesuré jusqu’au saut 3 (RETN)
         Perte persistante : aucune
         Gigue : 1,0 ms (écart entre 3 sondes)
         Ping mesuré par VALORANT avant la partie : Paris 4 ms, Frankfurt 13 ms, London 14 ms
@@ -710,13 +710,13 @@ describe('reportText with a ping measured by the game', () => {
         Route : Chez vous +0,6 ms → Votre FAI, SFR (AS15557) +3,0 ms → Transit, RETN (AS9002) +14 ms → Riot Games (ne répond pas aux pings) = ≥ 18 ms
 
       Limites de la mesure
-      Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
+      Chaque chiffre vient d’une trace par serveur (3 sondes par saut) lancée pendant la session, pas d’une mesure continue. Le ping est l’aller-retour jusqu’au dernier routeur qui répond ; la gigue est l’écart entre les 3 sondes.
       Les pings par région mesurés par VALORANT avant la partie sont du contexte : ils ne mesurent pas la partie.
-      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
+      « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s’arrête au dernier routeur qui répond (saut 3, RETN).
+      Une perte n’est retenue que si chaque routeur qui répond, d’un point de la route jusqu’au dernier, perd au moins deux sondes. La perte d’un routeur isolé n’est pas comptée.
 
       Contexte local
-      Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
+      Mesures faites depuis l’ordinateur du joueur, sous Windows, avec GameRoute.
       Type de connexion locale (Wi-Fi ou câble) : non mesuré.
       Les adresses du réseau local ne figurent pas dans ce rapport."
     `)
