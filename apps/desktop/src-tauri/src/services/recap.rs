@@ -9,7 +9,7 @@ use crate::models::severity::Severity;
 use crate::services::live_probe::attach::floor_basis;
 use crate::services::live_probe::stats::span;
 use crate::services::live_status::machine::gateway_basis;
-use crate::services::matches::{game_samples_at, median};
+use crate::services::matches::{game_samples_at, incident_span, match_incidents, median};
 use crate::services::severity::rank;
 use crate::services::usual::game_basis;
 use chrono::{DateTime, Duration, Utc};
@@ -134,42 +134,6 @@ fn probe_point(
             |s| s.started_at.as_str(),
         ),
     })
-}
-
-fn incident_span(
-    incident: &MatchIncident,
-    match_end: DateTime<Utc>,
-) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
-    let from = utc(&incident.started_at)?;
-    let to = incident
-        .ended_at
-        .as_deref()
-        .and_then(utc)
-        .unwrap_or(match_end)
-        .max(from + Duration::seconds(1));
-    Some((from, to))
-}
-
-fn match_incidents(
-    period: &IpPeriod,
-    incidents: &[MatchIncident],
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
-) -> Vec<MatchIncident> {
-    incidents
-        .iter()
-        .filter(|incident| incident.server_ip == period.ip && incident.server_port == period.port)
-        .filter(|incident| {
-            incident_span(incident, to).is_some_and(|(start, end)| start < to && end > from)
-        })
-        .map(|incident| MatchIncident {
-            ended_at: incident
-                .ended_at
-                .clone()
-                .or_else(|| Some(period.ended_at.clone())),
-            ..incident.clone()
-        })
-        .collect()
 }
 
 struct CellData {

@@ -26,8 +26,8 @@ import { cn } from '@/lib/utils'
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { pathname } = useLocation()
   const { isServiceRunning } = useServiceHealthCheck()
-  const frozen = useLiveStore(s => s.status?.state === 'frozen')
-  const liveState = useMonitoringStore(s => selectLiveState(s, isServiceRunning && !frozen))
+  const match = useLiveStore(s => s.status?.state ?? 'waiting')
+  const liveState = useMonitoringStore(s => selectLiveState(s, match, isServiceRunning))
   const groups = getNavigationGroups(liveState)
   const activeKey = findNavItem(groups, pathname)?.key
 

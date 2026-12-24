@@ -226,6 +226,13 @@ describe('Live probe settings', () => {
 })
 
 describe('Privacy settings', () => {
+  it('mentions no shared report while the online service is closed', () => {
+    renderRoute(PrivacyRoute)
+
+    expect(screen.getByText(/No account, no cloud/)).toBeInTheDocument()
+    expect(screen.queryByText(/a report you choose to share/)).not.toBeInTheDocument()
+  })
+
   it('shows what is stored on this PC and where GameRoute connects', async () => {
     renderRoute(PrivacyRoute)
 

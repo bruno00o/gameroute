@@ -1,7 +1,11 @@
-use crate::config::{CDN_ASNS, TRACE_FALLBACK_TARGET_LIMIT};
+use crate::config::{CDN_ASNS, TRACE_FALLBACK_TARGET_LIMIT, TRACE_RETRY_WINDOW_SECS};
 use crate::models::flow_kind::FlowKind;
+use crate::models::hop::ProbedHop;
 use crate::models::ip_period::TraceCandidate;
+use crate::models::traceroute_record::TracerouteWithHops;
 use crate::services::asn_resolver::get_resolver;
+use chrono::{DateTime, Utc};
+use std::collections::HashSet;
 use std::net::IpAddr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +82,32 @@ pub fn select_session_targets(candidates: &[TraceCandidate]) -> Vec<TraceTarget>
     select_targets(candidates, is_cdn)
 }
 
+pub fn retry_targets(
+    ended_at: Option<&str>,
+    now: DateTime<Utc>,
+    candidates: &[TraceCandidate],
+    traceroutes: &[TracerouteWithHops],
+) -> Vec<TraceTarget> {
+    let just_ended = ended_at
+        .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
+        .is_some_and(|at| {
+            now.signed_duration_since(at).num_seconds() <= TRACE_RETRY_WINDOW_SECS
+        });
+    if !just_ended {
+        return Vec::new();
+    }
+
+    let answered: HashSet<&str> = traceroutes
+        .iter()
+        .filter(|trace| trace.hops.iter().any(ProbedHop::responded))
+        .map(|trace| trace.target_ip.as_str())
+        .collect();
+    select_session_targets(candidates)
+        .into_iter()
+        .filter(|target| !answered.contains(target.ip.as_str()))
+        .collect()
+}
+
 pub fn ignored_count(
     candidates: &[TraceCandidate],
     is_cdn: impl Fn(&str) -> bool,
@@ -90,6 +120,67 @@ pub fn ignored_count(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::session::DbHop;
+    use crate::models::severity::Severity;
+    use chrono::TimeZone;
+
+    fn traced(ip: &str, rtt: Option<f64>) -> TracerouteWithHops {
+        TracerouteWithHops {
+            id: 1,
+            session_id: 1,
+            target_ip: ip.to_string(),
+            started_at: "2026-10-08T20:00:00Z".to_string(),
+            completed_at: Some("2026-10-08T20:00:20Z".to_string()),
+            problem_hop_index: None,
+            traceroute_method: None,
+            hops: vec![DbHop {
+                id: 1,
+                traceroute_id: 1,
+                hop_number: 1,
+                ip: rtt.map(|_| "192.168.1.254".to_string()),
+                hostname: None,
+                latency_min: rtt,
+                latency_avg: rtt,
+                latency_max: rtt,
+                packet_loss: Some(if rtt.is_some() { 0.0 } else { 100.0 }),
+                is_problem_hop: false,
+                source: None,
+                loss_status: None,
+            }],
+            status: Severity::default(),
+            route: None,
+        }
+    }
+
+    #[test]
+    fn only_traces_without_an_answer_are_retried() {
+        let candidates = [
+            candidate("162.249.72.1", "UDP", 7036, true, 1800),
+            candidate("162.249.72.2", "UDP", 7040, true, 1800),
+            candidate("162.249.72.3", "UDP", 7044, true, 1800),
+        ];
+        let traces = [traced("162.249.72.1", Some(0.5)), traced("162.249.72.2", None)];
+        let now = Utc.with_ymd_and_hms(2026, 10, 8, 21, 0, 0).unwrap();
+
+        let ips: Vec<String> =
+            retry_targets(Some("2026-10-08T20:59:00Z"), now, &candidates, &traces)
+                .into_iter()
+                .map(|target| target.ip)
+                .collect();
+        assert_eq!(ips, vec!["162.249.72.2", "162.249.72.3"]);
+    }
+
+    #[test]
+    fn traces_are_retried_only_right_after_the_session() {
+        let candidates = [candidate("162.249.72.1", "UDP", 7036, true, 1800)];
+        let now = Utc.with_ymd_and_hms(2026, 10, 8, 21, 0, 0).unwrap();
+        let retried = |ended_at: Option<&str>| retry_targets(ended_at, now, &candidates, &[]).len();
+
+        assert_eq!(retried(Some("2026-10-08T20:45:00Z")), 1);
+        assert_eq!(retried(Some("2026-10-08T20:44:59Z")), 0);
+        assert_eq!(retried(Some("2026-09-08T20:59:00Z")), 0);
+        assert_eq!(retried(None), 0);
+    }
 
     fn candidate(ip: &str, protocol: &str, port: i32, is_game_server: bool, total_secs: i64) -> TraceCandidate {
         TraceCandidate {

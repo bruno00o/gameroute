@@ -41,17 +41,15 @@ function RecapNotice({ session }: { session: SessionListItem | undefined }) {
           variant="secondary"
           onClick={() =>
             navigate({
-              to: '/sessions/$id/matches/$n/recap',
+              to: '/sessions/$id/matches/$n',
               params: { id: String(session.id), n: String(match.number) },
             })
           }
         >
-          {m.recap_open()}
+          {m.match_open()}
         </Button>
       }
-    >
-      {m.recap_notice_body()}
-    </Notice>
+    />
   )
 }
 

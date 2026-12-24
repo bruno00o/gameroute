@@ -8,7 +8,9 @@ import {
 } from '@tanstack/react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { useLiveStore } from '@/stores/live-store'
 import { useMonitoringStore } from '@/stores/monitoring-store'
+import { liveStatus, waitingStatus } from '@/test/live-fixtures'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { AppSidebar } from './app-sidebar'
 
@@ -33,6 +35,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup()
   useMonitoringStore.getState().reset()
+  useLiveStore.getState().reset()
 })
 
 const game = {
@@ -112,12 +115,8 @@ describe('AppSidebar', () => {
 
   it('shows a single live dot, on the live entry, while a match is measured', async () => {
     useMonitoringStore.setState({ isMonitoring: true, currentGame: game })
-    useMonitoringStore.getState().addCapturedIp({
-      ip: '203.0.113.200',
-      port: 7220,
-      protocol: 'udp',
-      capturedAt: '2026-01-31T10:00:00Z',
-      packetCount: 12,
+    useLiveStore.setState({
+      status: liveStatus({ serverIp: '203.0.113.200', serverPort: 7220 }),
     })
     await renderSidebar('/')
 
@@ -127,18 +126,19 @@ describe('AppSidebar', () => {
 
     const monitor = document.querySelector<HTMLElement>('[data-slot=sidebar-monitor]')!
     expect(within(monitor).getByRole('status')).toHaveTextContent('In match')
-    expect(monitor).toHaveTextContent('203.0.113.200, UDP 7220')
+    expect(monitor).toHaveTextContent('203.0.113.200:7220')
     expect(within(monitor).getByRole('button', { name: 'Stop' })).toBeInTheDocument()
   })
 
   it('has no live dot while waiting for the match', async () => {
     useMonitoringStore.setState({ isMonitoring: true, currentGame: game })
+    useLiveStore.setState({ status: waitingStatus() })
     await renderSidebar('/')
 
     expect(document.querySelectorAll('[data-slot=live-dot]')).toHaveLength(0)
     const monitor = document.querySelector<HTMLElement>('[data-slot=sidebar-monitor]')!
-    expect(within(monitor).getByRole('status')).toHaveTextContent('Measuring')
-    expect(monitor).toHaveTextContent('Waiting for the match')
+    expect(within(monitor).getByRole('status')).toHaveTextContent('Waiting for the match')
+    expect(monitor).toHaveTextContent('Valorant')
   })
 
   it('offers to start monitoring when it is stopped', async () => {

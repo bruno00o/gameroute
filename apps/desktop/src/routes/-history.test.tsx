@@ -93,7 +93,7 @@ function league(): WeekHourGame {
 }
 
 function grid(games: WeekHourGame[]): WeekHourGrid {
-  return { since: '2026-07-10T00:00:00Z', usualMinSamples: 5, games }
+  return { since: '2026-07-10T00:00:00Z', slotHours: 3, usualMinSamples: 5, games }
 }
 
 function server(overrides: Partial<ServerSummaryItem> = {}): ServerSummaryItem {
@@ -150,7 +150,7 @@ function gridCells() {
 }
 
 function cellAt(weekday: number, hour: number) {
-  return gridCells()[weekday * 24 + hour]
+  return gridCells()[weekday * 8 + hour / 3]
 }
 
 beforeEach(() => {
@@ -160,8 +160,8 @@ beforeEach(() => {
     grid([
       valorant([
         cell({ weekday: 4, hour: 21, overUsualMs: 3 }),
-        cell({ weekday: 4, hour: 22, overUsualMs: 4 }),
-        cell({ weekday: 3, hour: 20, overUsualMs: 14 }),
+        cell({ weekday: 4, hour: 18, overUsualMs: 4 }),
+        cell({ weekday: 3, hour: 18, overUsualMs: 14 }),
         cell({
           weekday: 6,
           hour: 15,
@@ -196,11 +196,11 @@ afterEach(() => {
 })
 
 describe('History screen', () => {
-  it('lays the cells on 7 days by 24 hours in the order the backend gives them', async () => {
+  it('lays the cells on 7 days by 8 slots of 3 hours in the order the backend gives them', async () => {
     renderHistory()
 
     await screen.findByText(/Largest gap/)
-    expect(gridCells()).toHaveLength(7 * 24)
+    expect(gridCells()).toHaveLength(7 * 8)
     expect(cellAt(4, 21)).toHaveAttribute('data-tint', 'neutral')
     expect(cellAt(0, 0)).toHaveAttribute('data-tint', 'never')
   })
@@ -214,7 +214,7 @@ describe('History screen', () => {
     expect(small).toHaveAttribute('data-level', '0')
     expect(small).not.toHaveAttribute('data-status')
     expect(small.className).not.toMatch(/watch|degraded|critical/)
-    expect(cellAt(3, 20)).toHaveAttribute('data-level', '2')
+    expect(cellAt(3, 18)).toHaveAttribute('data-level', '2')
   })
 
   it('colours only the cell beyond the threshold and writes its gap as a lower bound', async () => {
@@ -244,7 +244,7 @@ describe('History screen', () => {
 
     expect(
       await screen.findByText(
-        `Largest gap: ≥ +40 ms on Sunday at 15:00, over 1 measure. 1 cell beyond a threshold (+20 ms or loss).`
+        `Largest gap: ≥ +40 ms on Sunday from 15:00 to 18:00, over 1 measure. 1 cell beyond a threshold (+20 ms or loss).`
       )
     ).toBeInTheDocument()
   })
@@ -262,7 +262,7 @@ describe('History screen', () => {
       '+15 to +20 ms',
       'Watch from +20 ms',
       'No comparison',
-      'No match at this hour',
+      'No match at this time',
     ])
   })
 
@@ -283,7 +283,7 @@ describe('History screen', () => {
       'bg-heat-watch',
     ])
     expect(cellAt(4, 21)).toHaveClass('bg-heat-0')
-    expect(cellAt(3, 20)).toHaveClass('bg-heat-2')
+    expect(cellAt(3, 18)).toHaveClass('bg-heat-2')
     expect(cellAt(6, 15)).toHaveClass('bg-heat-watch')
   })
 
@@ -294,7 +294,7 @@ describe('History screen', () => {
     expect(cellAt(1, 9)).toHaveAttribute('data-tint', 'unknown')
     expect(cellAt(1, 9)).toHaveAttribute('title', expect.stringContaining('no ping measured'))
     expect(cellAt(2, 3)).toHaveAttribute('data-tint', 'never')
-    expect(cellAt(2, 3)).toHaveAttribute('title', 'Wednesday 3:00, no match')
+    expect(cellAt(2, 3)).toHaveAttribute('title', 'Wednesday 3:00 to 6:00, no match')
   })
 
   it('switches game and keeps a game-measured ping free of the lower-bound flag', async () => {
@@ -314,7 +314,7 @@ describe('History screen', () => {
 
     await waitFor(() => expect(router.state.location.search).toEqual({ game: 'League of Legends' }))
     await screen.findByText(
-      `Largest gap: +2.0 ms on Wednesday at 18:00, over 3 measures. No cell beyond a threshold (+20 ms or loss).`
+      `Largest gap: +2.0 ms on Wednesday from 18:00 to 21:00, over 3 measures. No cell beyond a threshold (+20 ms or loss).`
     )
     expect(cellAt(2, 18)).toHaveAttribute('title', expect.stringContaining('measured by the game'))
     expect(screen.queryByText(/ping measured up to the last router/)).not.toBeInTheDocument()

@@ -160,6 +160,7 @@ describe('current match', () => {
       endedAt: null,
       ipPeriods: [],
       ipSummaries: [],
+      canRetryTraces: false,
       traceroutes: [
         trace(1, SERVER, atMatch(1), riotRoute()),
         trace(2, SERVER, atMatch(30), riotRoute('degraded')),

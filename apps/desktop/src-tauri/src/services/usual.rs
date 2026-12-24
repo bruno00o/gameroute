@@ -6,13 +6,15 @@ use crate::db::ip_periods::IpPeriodRepository;
 use crate::db::traceroutes::TracerouteRepository;
 use crate::db::DbError;
 use crate::models::hop::ProbedHop;
-use crate::models::insights::{IncidentCause, PingBasis, PingSource, UsualPing};
+use crate::models::insights::{IncidentCause, PingBasis, PingSource, ServerIncident, UsualPing};
 use crate::models::ip_metadata::IpMetadataData;
 use crate::models::session::{MeasuredFlow, SessionMatch, TraceMeasure};
 use crate::models::severity::Severity;
 use crate::models::traceroute_record::TracerouteWithHops;
 use crate::services::asn_resolver::lookup_metadata;
-use crate::services::matches::{matched_sessions, median, MatchedSession};
+use crate::services::matches::{
+    matched_sessions, median, with_incidents, worst_incident, LiveRecords, MatchedSession,
+};
 use crate::services::severity::{loss_status, severity, Measurement};
 use chrono::{DateTime, FixedOffset};
 use std::collections::HashMap;
@@ -64,6 +66,7 @@ pub struct ServerMatch {
     pub server: Server,
     pub started_at: String,
     pub sample: Option<PingSample>,
+    pub incident: Option<ServerIncident>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +214,26 @@ pub fn game_basis(server_ip: &str) -> PingBasis {
     }
 }
 
+fn live_incident(session_id: i64, game: &SessionMatch) -> Option<ServerIncident> {
+    let incident = worst_incident(&game.flow.incidents)?;
+    Some(ServerIncident {
+        session_id,
+        match_number: game.number,
+        started_at: game.flow.started_at.clone(),
+        measured_at: incident.started_at.clone(),
+        status: incident.status,
+        cause: incident.cause?,
+        basis: incident.basis.clone(),
+        ping_ms: incident.ping_ms,
+        usual: UsualPing {
+            median_ms: incident.usual_ms,
+            sample_count: 0,
+        },
+        loss_pct: incident.loss_pct.unwrap_or(0.0),
+        jitter_ms: incident.jitter_ms,
+    })
+}
+
 async fn server_matches(
     sessions: &[(i64, String)],
     matched: &HashMap<i64, MatchedSession>,
@@ -282,7 +305,7 @@ async fn server_matches(
                 cutoff: started,
                 basis: game_basis(&game.flow.ip),
                 ping_ms: reported.ping_ms,
-                loss_pct: game.flow.loss_pct().unwrap_or(0.0),
+                loss_pct: game.flow.rated_loss_pct(),
                 session_id,
                 match_number: game.number,
                 match_started_at: game.flow.started_at.clone(),
@@ -307,7 +330,7 @@ async fn server_matches(
                 &places,
             ),
             ping_ms: measure.ping_ms?,
-            loss_pct: measure.loss_pct.unwrap_or(0.0),
+            loss_pct: game.flow.rated_loss_pct(),
             session_id,
             match_number: game.number,
             match_started_at: game.flow.started_at.clone(),
@@ -332,6 +355,7 @@ async fn server_matches(
                     },
                     started_at: game.flow.started_at.clone(),
                     sample: sample(*session_id, game),
+                    incident: live_incident(*session_id, game),
                 }
             })
         })
@@ -344,10 +368,11 @@ pub async fn match_history(
     traceroutes: &TracerouteRepository,
     game_pings: Option<&GamePingRepository>,
     metadata: Option<&IpMetadataRepository>,
+    live: &LiveRecords,
 ) -> Result<MatchHistory, DbError> {
     let sessions = analytics.get_game_sessions().await?;
     let ids: Vec<i64> = sessions.iter().map(|(id, _)| *id).collect();
-    let mut matched = matched_sessions(periods, traceroutes, game_pings, &ids).await?;
+    let mut matched = matched_sessions(periods, traceroutes, game_pings, live, &ids).await?;
     let matches = server_matches(&sessions, &matched, metadata).await;
 
     let assessed = assessments(&matches);
@@ -356,7 +381,11 @@ pub async fn match_history(
             let Some(assessment) = sample_id(&game.flow).and_then(|id| assessed.get(&id)) else {
                 continue;
             };
-            game.flow.status = assessment.status;
+            if let Some(ping) = game.flow.ping_ms() {
+                let usual = assessment.usual.median_ms;
+                let (status, _) = assess(ping, usual, game.flow.rated_loss_pct());
+                game.flow.status = with_incidents(status, &game.flow.incidents);
+            }
             let usual = Some(assessment.usual.clone());
             match (game.flow.game.as_mut(), game.flow.trace.as_mut()) {
                 (Some(reported), _) => reported.usual = usual,
@@ -376,13 +405,18 @@ pub async fn match_history(
 pub mod fixtures {
     use super::*;
     use crate::db::hops::HopRepository;
+    use crate::db::live_probes::{fixtures::floor_slice, LiveProbeRepository};
+    use crate::db::match_incidents::MatchIncidentRepository;
     use crate::models::flow_kind::FlowKind;
     use crate::models::game_ping::GamePingSample;
     use crate::models::ip_period::IpPeriodData;
+    use crate::models::live_probe::LiveProbeSlice;
+    use crate::models::live_status::{FaultZone, MatchIncident};
     use crate::models::session::HopData;
     use crate::models::TracerouteData;
     use chrono::{Duration, SecondsFormat, TimeZone, Utc};
     use sqlx::SqlitePool;
+    use std::sync::Arc;
 
     pub const RIOT: &str = "162.249.72.5";
     pub const RIOT_PARIS: &str = "185.40.64.1";
@@ -446,6 +480,7 @@ pub mod fixtures {
             server,
             started_at: at.to_rfc3339(),
             sample: None,
+            incident: None,
         }
     }
 
@@ -566,6 +601,89 @@ pub mod fixtures {
             ],
         )
         .await;
+    }
+
+    pub async fn incident(
+        pool: &SqlitePool,
+        session: i64,
+        port: i32,
+        (from, to): (i64, i64),
+        (status, cause, loss_pct): (Severity, IncidentCause, f64),
+    ) {
+        MatchIncidentRepository::new(pool.clone())
+            .insert(&MatchIncident {
+                id: 0,
+                session_id: session,
+                server_ip: RIOT.to_string(),
+                server_port: port,
+                match_started_at: at(from),
+                started_at: at(from),
+                ended_at: Some(at(to)),
+                status,
+                cause: Some(cause),
+                basis: PingBasis {
+                    source: PingSource::Floor,
+                    ..lower_bound(2)
+                },
+                at_least: true,
+                ping_ms: Some(5.0),
+                usual_ms: Some(5.0),
+                loss_pct: Some(loss_pct),
+                jitter_ms: Some(1.0),
+                zone: Some(FaultZone::Isp),
+                after_hop: None,
+                at_hop: Some(2),
+                asn: None,
+                operator: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    pub async fn probed(
+        pool: &SqlitePool,
+        session: i64,
+        (from, to): (i64, i64),
+        received: impl Fn(i64) -> i64,
+    ) {
+        let slices: Vec<LiveProbeSlice> = (from..to)
+            .step_by(10)
+            .map(|sec| floor_slice(session, &at(sec), 5.0, received(sec)))
+            .collect();
+        LiveProbeRepository::new(pool.clone())
+            .insert_slices(&slices)
+            .await
+            .unwrap();
+    }
+
+    pub async fn beacon_answers(pool: &SqlitePool, session: i64, sec: i64) {
+        LiveProbeRepository::new(pool.clone())
+            .insert_slices(&[LiveProbeSlice {
+                source: PingSource::Region,
+                ..floor_slice(session, &at(sec), 4.0, 10)
+            }])
+            .await
+            .unwrap();
+    }
+
+    pub fn recorded(pool: &SqlitePool) -> LiveRecords {
+        LiveRecords {
+            incidents: Some(Arc::new(MatchIncidentRepository::new(pool.clone()))),
+            probes: Some(Arc::new(LiveProbeRepository::new(pool.clone()))),
+        }
+    }
+
+    pub async fn live_history(pool: &SqlitePool) -> MatchHistory {
+        match_history(
+            &AnalyticsRepository::new(pool.clone()),
+            &IpPeriodRepository::new(pool.clone()),
+            &TracerouteRepository::new(pool.clone()),
+            Some(&GamePingRepository::new(pool.clone())),
+            None,
+            &recorded(pool),
+        )
+        .await
+        .unwrap()
     }
 
     pub fn game() -> PingBasis {
@@ -841,7 +959,7 @@ mod tests {
         let periods = IpPeriodRepository::new(pool.clone());
         let traceroutes = TracerouteRepository::new(pool.clone());
 
-        let fixed = matched_sessions(&periods, &traceroutes, None, &[7])
+        let fixed = matched_sessions(&periods, &traceroutes, None, &LiveRecords::default(), &[7])
             .await
             .unwrap();
         let history = match_history(
@@ -850,6 +968,7 @@ mod tests {
             &traceroutes,
             None,
             None,
+            &LiveRecords::default(),
         )
         .await
         .unwrap();
@@ -911,6 +1030,7 @@ mod tests {
             &TracerouteRepository::new(pool.clone()),
             None,
             None,
+            &LiveRecords::default(),
         )
         .await
         .unwrap();
@@ -942,6 +1062,133 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn incidents_measured_during_a_match_rate_it_even_when_its_trace_is_clean() {
+        let pool = create_test_pool().await;
+        behind_isp(&pool, 1, 0, 5.0).await;
+        probed(&pool, 1, (0, 1800), |sec| if sec < 300 { 7 } else { 10 }).await;
+        let loss = (Severity::Critical, IncidentCause::Loss, 30.0);
+        incident(&pool, 1, 7036, (0, 300), loss).await;
+        let jitter = (Severity::Watch, IncidentCause::Jitter, 0.0);
+        incident(&pool, 1, 7036, (900, 920), jitter).await;
+        beacon_answers(&pool, 1, 900).await;
+
+        let history = live_history(&pool).await;
+        let flow = &history.sessions[&1].matches[0].flow;
+        assert_eq!(flow.status, Severity::Critical);
+        assert_eq!(flow.incidents.len(), 2);
+        assert_eq!(flow.trace.as_ref().unwrap().loss_pct, Some(0.0));
+        assert_eq!(flow.loss_pct(), Some(5.0));
+
+        let found = history.matches[0].incident.as_ref().unwrap();
+        assert_eq!((found.session_id, found.match_number), (1, 1));
+        assert_eq!(found.cause, IncidentCause::Loss);
+        assert_eq!(found.loss_pct, 30.0);
+    }
+
+    #[tokio::test]
+    async fn jitter_no_beacon_could_confirm_never_rates_the_match() {
+        let pool = create_test_pool().await;
+        behind_isp(&pool, 1, 0, 5.0).await;
+        probed(&pool, 1, (0, 1800), |_| 10).await;
+        let jitter = (Severity::Watch, IncidentCause::Jitter, 0.0);
+        incident(&pool, 1, 7036, (900, 920), jitter).await;
+
+        let history = live_history(&pool).await;
+        let flow = &history.sessions[&1].matches[0].flow;
+        assert_eq!(flow.status, Severity::Ok);
+        assert!(flow.incidents.is_empty());
+        assert_eq!(history.matches[0].incident, None);
+
+        beacon_answers(&pool, 1, 900).await;
+        let history = live_history(&pool).await;
+        let flow = &history.sessions[&1].matches[0].flow;
+        assert_eq!(flow.status, Severity::Watch);
+    }
+
+    #[tokio::test]
+    async fn incidents_only_rate_the_match_they_happened_in() {
+        let pool = create_test_pool().await;
+        behind_isp(&pool, 1, 0, 5.0).await;
+        period(&pool, 1, RIOT, 7040, (3600, 5400)).await;
+        period(&pool, 1, RIOT, 7036, (7200, 9000)).await;
+        let loss = (Severity::Degraded, IncidentCause::Loss, 4.0);
+        incident(&pool, 1, 7040, (4000, 4200), loss).await;
+
+        let history = live_history(&pool).await;
+        let statuses: Vec<Severity> = history.sessions[&1]
+            .matches
+            .iter()
+            .map(|game| game.flow.status)
+            .collect();
+        assert_eq!(
+            statuses,
+            vec![Severity::Ok, Severity::Degraded, Severity::Ok]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_match_watched_live_is_not_rated_on_the_loss_of_a_trace() {
+        let pool = create_test_pool().await;
+        session(&pool, 1, "VALORANT", 0).await;
+        period(&pool, 1, RIOT, 7036, (0, 1800)).await;
+        period(&pool, 1, RIOT, 7040, (3600, 5400)).await;
+        let lossy = |n: i32, ip: &str| HopData {
+            packet_loss: Some(66.7),
+            ..hop(n, ip, 5.0)
+        };
+        let hops = [
+            hop(1, "192.168.1.254", 0.6),
+            lossy(2, "77.136.10.5"),
+            lossy(3, "77.136.10.6"),
+            silent(4),
+        ];
+        trace(&pool, 1, RIOT, 40, &hops).await;
+        probed(&pool, 1, (3600, 5400), |sec| {
+            if sec == 3600 {
+                5
+            } else {
+                10
+            }
+        })
+        .await;
+
+        let history = live_history(&pool).await;
+        let matches = &history.sessions[&1].matches;
+        assert_eq!(matches[0].flow.live_loss_pct, None);
+        assert_eq!(matches[0].flow.loss_pct(), Some(66.7));
+        assert_eq!(matches[0].flow.status, Severity::Critical);
+        assert_eq!(matches[1].flow.live_loss_pct, Some(0.3));
+        assert_eq!(matches[1].flow.loss_pct(), Some(0.3));
+        assert_eq!(matches[1].flow.status, Severity::Ok);
+    }
+
+    #[tokio::test]
+    async fn loss_only_the_last_router_shows_is_reported_but_never_rated() {
+        let pool = create_test_pool().await;
+        behind_isp(&pool, 1, 0, 5.0).await;
+        probed(&pool, 1, (0, 1800), |_| 8).await;
+
+        let history = live_history(&pool).await;
+        let flow = &history.sessions[&1].matches[0].flow;
+        assert_eq!(flow.loss_pct(), Some(20.0));
+        assert_eq!(flow.status, Severity::Ok);
+        assert_eq!(history.matches[0].incident, None);
+    }
+
+    #[tokio::test]
+    async fn an_incident_also_rates_a_match_measured_by_the_game() {
+        let pool = create_test_pool().await;
+        reported_by_league(&pool, 1, 0, 14.0).await;
+        let loss = (Severity::Degraded, IncidentCause::Loss, 4.0);
+        incident(&pool, 1, 7001, (600, 700), loss).await;
+
+        let history = live_history(&pool).await;
+        let flow = &history.sessions[&1].matches[0].flow;
+        assert_eq!(flow.game.as_ref().unwrap().ping_ms, 14.0);
+        assert_eq!(flow.status, Severity::Degraded);
+    }
+
+    #[tokio::test]
     async fn a_shared_trace_is_rated_from_the_first_match_using_it() {
         let pool = create_test_pool().await;
         session(&pool, 1, "VALORANT", 0).await;
@@ -966,6 +1213,7 @@ mod tests {
             &TracerouteRepository::new(pool.clone()),
             None,
             None,
+            &LiveRecords::default(),
         )
         .await
         .unwrap();
@@ -1051,6 +1299,7 @@ mod tests {
             &TracerouteRepository::new(pool.clone()),
             Some(&GamePingRepository::new(pool.clone())),
             None,
+            &LiveRecords::default(),
         )
         .await
         .unwrap();
@@ -1098,6 +1347,7 @@ mod tests {
             &TracerouteRepository::new(pool.clone()),
             Some(&GamePingRepository::new(pool.clone())),
             None,
+            &LiveRecords::default(),
         )
         .await
         .unwrap();

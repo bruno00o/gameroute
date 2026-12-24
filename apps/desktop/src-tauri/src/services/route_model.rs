@@ -616,7 +616,7 @@ mod tests {
         let lossy: Vec<DbHop> = sfr_retn_riot()
             .into_iter()
             .map(|h| DbHop {
-                packet_loss: Some(33.3),
+                packet_loss: Some(66.7),
                 ..h
             })
             .collect();
@@ -627,8 +627,8 @@ mod tests {
     #[test]
     fn persistent_loss_colours_the_segment_where_it_starts() {
         let mut hops = sfr_retn_riot();
-        hops[5].packet_loss = Some(30.0);
-        hops[6].packet_loss = Some(20.0);
+        hops[5].packet_loss = Some(66.7);
+        hops[6].packet_loss = Some(66.7);
 
         let route = build_route(&hops, RIOT_QOS, &sfr_retn_riot_operators()).unwrap();
 

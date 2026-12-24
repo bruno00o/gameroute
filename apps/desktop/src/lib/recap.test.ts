@@ -3,96 +3,30 @@ import { describe, expect, it } from 'vitest'
 import {
   at,
   matchRecap,
-  recapCells,
   recapIncident,
   recapPoint,
   riotRoute,
   sessionMatches,
 } from '@/test/session-fixtures'
+import { incidentWhere } from '@/lib/matches'
 import {
   hasRecap,
   incidentBasisNote,
   incidentSecs,
   incidentValues,
-  incidentWhere,
   matchStartingAt,
   pointLabel,
   pointVolume,
-  recapHeadline,
-  recapStatus,
   recentMatch,
 } from './recap'
 
 const NB = ' '
 
-describe('recapHeadline', () => {
-  it('states the game ping, the loss and the longest incident with their numbers', () => {
-    expect(recapHeadline(matchRecap())).toBe(
-      `13${NB}ms measured by the game, 0.4% loss, 1 incident of 40${NB}s at your ISP at 12:31`
-    )
-  })
-
-  it('prefixes a floor measure that stopped before the server with ≥ and its hop', () => {
-    const recap = matchRecap({
-      primary: 'floor',
-      points: [matchRecap().points[0]],
-      incidents: [],
-    })
-
-    expect(recapHeadline(recap)).toBe(`≥${NB}4.7${NB}ms up to hop 5, 0.4% loss, no incident`)
-  })
-
-  it('counts the incidents and names the longest', () => {
-    const recap = matchRecap({
-      incidents: [
-        recapIncident({ id: 1, zone: 'isp' }),
-        recapIncident({
-          id: 2,
-          startedAt: at(16, 12),
-          endedAt: at(16, 13, 30),
-          zone: 'transit',
-          operator: 'RETN',
-        }),
-      ],
-    })
-
-    expect(recapHeadline(recap)).toContain(
-      `2 incidents, the longest 1${NB}min 30${NB}s at RETN at 18:00`
-    )
-  })
-
-  it('says so when nothing was measured live', () => {
-    const recap = matchRecap({ primary: null, points: [], incidents: [], cells: recapCells(3) })
-
-    expect(recapHeadline(recap)).toBe('No live measurement for this match')
-    expect(hasRecap(recap)).toBe(false)
-    expect(recapStatus(recap)).toBe('unmeasured')
-  })
-
-  it('leaves the loss out when no point could count it', () => {
-    const recap = matchRecap({
-      points: [recapPoint({ lossPct: null, sent: 0 })],
-      incidents: [],
-    })
-
-    expect(recapHeadline(recap)).toBe(`13${NB}ms measured by the game, no incident`)
-  })
-})
-
-describe('recapStatus', () => {
-  it('stays ok without incident and takes the worst incident otherwise', () => {
-    expect(recapStatus(matchRecap({ incidents: [] }))).toBe('ok')
-    expect(
-      recapStatus(
-        matchRecap({
-          incidents: [
-            recapIncident({ status: 'watch' }),
-            recapIncident({ id: 2, status: 'critical' }),
-            recapIncident({ id: 3, status: 'degraded' }),
-          ],
-        })
-      )
-    ).toBe('critical')
+describe('hasRecap', () => {
+  it('needs at least one measured point', () => {
+    expect(hasRecap(matchRecap())).toBe(true)
+    expect(hasRecap(matchRecap({ primary: null, points: [] }))).toBe(false)
+    expect(hasRecap(null)).toBe(false)
   })
 })
 

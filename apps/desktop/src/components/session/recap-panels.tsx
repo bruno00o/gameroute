@@ -1,13 +1,18 @@
 import * as m from '@/paraglide/messages'
 import type { MatchRecap, OperatorRoute, SessionMatch } from '@/types/backend'
 import { formatDuration, formatMs } from '@/lib/format'
-import { formatLoss, formatUsualPing, matchMeasure, severityLabel } from '@/lib/matches'
+import {
+  formatLoss,
+  formatUsualPing,
+  incidentWhere,
+  matchMeasure,
+  severityLabel,
+} from '@/lib/matches'
 import {
   formatAt,
   incidentBasisNote,
   incidentSecs,
   incidentValues,
-  incidentWhere,
   pointLabel,
   pointVolume,
   primaryPoint,

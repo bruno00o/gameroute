@@ -3,6 +3,7 @@ use tauri::{AppHandle, Manager};
 
 use super::CommandError;
 use crate::config::CAPTURE_SERVICE_PIPE_NAME;
+use crate::services::capture_client::check_service_pipe;
 
 #[derive(Debug, Serialize)]
 pub struct ServiceStatus {
@@ -12,16 +13,7 @@ pub struct ServiceStatus {
 
 #[tauri::command]
 pub async fn check_capture_service_status() -> ServiceStatus {
-    match tokio::task::spawn_blocking(|| {
-        use std::fs::OpenOptions;
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(CAPTURE_SERVICE_PIPE_NAME)
-            .map(|_| ())
-    })
-    .await
-    {
+    match tokio::task::spawn_blocking(|| check_service_pipe(CAPTURE_SERVICE_PIPE_NAME)).await {
         Ok(Ok(())) => ServiceStatus {
             running: true,
             error: None,

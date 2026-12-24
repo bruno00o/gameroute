@@ -189,11 +189,11 @@ fn words(lang: Locale) -> Words {
         Locale::Fr => Words {
             monitoring_off: "Surveillance arrêtée",
             no_game: "Aucun jeu ouvert",
-            waiting: "En attente du match",
+            waiting: "En attente d’une partie",
             measuring: "Mesure en cours",
             frozen: "Signal figé",
-            in_match: "En match",
-            up_to_hop: "jusqu'au saut",
+            in_match: "Partie en cours",
+            up_to_hop: "jusqu’au saut",
             by_game: "mesuré par le jeu",
         },
         Locale::En => Words {
@@ -307,7 +307,7 @@ mod tests {
 
         assert_eq!(
             tooltip(input(&live), Locale::Fr),
-            "GameRoute, VALORANT, ≥\u{a0}18\u{a0}ms (jusqu'au saut 8), Bon"
+            "GameRoute, VALORANT, ≥\u{a0}18\u{a0}ms (jusqu’au saut 8), Bon"
         );
         assert_eq!(
             tooltip(input(&live), Locale::En),
@@ -389,7 +389,7 @@ mod tests {
         for (state, fr, en) in [
             (
                 LiveState::Waiting,
-                "En attente du match",
+                "En attente d’une partie",
                 "Waiting for the match",
             ),
             (LiveState::Measuring, "Mesure en cours", "Measuring"),
@@ -460,7 +460,7 @@ mod tests {
 
         assert!(text.chars().count() <= TRAY_TOOLTIP_MAX_CHARS);
         assert!(text.contains('…'));
-        assert!(text.ends_with("≥\u{a0}18\u{a0}ms (jusqu'au saut 8), Bon"));
+        assert!(text.ends_with("≥\u{a0}18\u{a0}ms (jusqu’au saut 8), Bon"));
     }
 
     #[test]

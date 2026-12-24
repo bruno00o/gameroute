@@ -94,7 +94,7 @@ function MainLayout() {
       <ErrorBoundary>
         <SidebarProvider key={localeVersion}>
           <AppSidebar />
-          <SidebarInset className="max-h-screen">
+          <SidebarInset className="max-h-screen min-w-0">
             <Header />
             {!isServiceRunning && !isLoading && (
               <Notice

@@ -9,7 +9,7 @@ use crate::models::insights::{
     PingBasis, RecentPing, ServerIncident, ServerSummary, ServerSummaryItem, UsualPing,
 };
 use crate::models::severity::Severity;
-use crate::services::matches::median;
+use crate::services::matches::{median, LiveRecords};
 use crate::services::usual::{
     assess, assessments, match_history, parse, pools, usual_ping, Assessment, PingSample, SampleId,
     ServerMatch,
@@ -36,10 +36,11 @@ fn dominant_basis(samples: &[&PingSample]) -> Option<PingBasis> {
 }
 
 fn last_incident(
+    matches: &[&ServerMatch],
     samples: &[&PingSample],
     assessed: &HashMap<SampleId, Assessment>,
 ) -> Option<ServerIncident> {
-    samples.iter().rev().find_map(|sample| {
+    let measured = samples.iter().rev().find_map(|sample| {
         let assessment = assessed.get(&sample.id)?;
         Some(ServerIncident {
             session_id: sample.session_id,
@@ -49,11 +50,17 @@ fn last_incident(
             status: assessment.status,
             cause: assessment.cause?,
             basis: sample.basis.clone(),
-            ping_ms: sample.ping_ms,
+            ping_ms: Some(sample.ping_ms),
             usual: assessment.usual.clone(),
             loss_pct: sample.loss_pct,
+            jitter_ms: None,
         })
-    })
+    });
+    let live = matches.iter().filter_map(|game| game.incident.clone());
+    measured
+        .into_iter()
+        .chain(live)
+        .max_by_key(|incident| parse(&incident.measured_at))
 }
 
 fn ping_over(samples: &[&PingSample]) -> Option<RecentPing> {
@@ -137,7 +144,7 @@ fn summarize_server(
         recent,
         usual,
         status,
-        last_incident: last_incident(&samples, assessed),
+        last_incident: last_incident(matches, &samples, assessed),
     })
 }
 
@@ -184,7 +191,16 @@ pub async fn server_summary(
     since: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> Result<ServerSummary, DbError> {
-    let history = match_history(analytics, periods, traceroutes, game_pings, metadata).await?;
+    let live = LiveRecords::stored();
+    let history = match_history(
+        analytics,
+        periods,
+        traceroutes,
+        game_pings,
+        metadata,
+        &live,
+    )
+    .await?;
     Ok(ServerSummary {
         since: since.to_rfc3339_opts(SecondsFormat::Secs, true),
         recent_days: SERVER_RECENT_DAYS,
@@ -297,7 +313,7 @@ mod tests {
         ]);
         assert_eq!(slow.status, Some(Severity::Watch));
         let incident = slow.last_incident.unwrap();
-        assert_eq!(incident.ping_ms, 75.0);
+        assert_eq!(incident.ping_ms, Some(75.0));
         assert_eq!(
             incident.usual,
             UsualPing {
@@ -411,12 +427,13 @@ mod tests {
                 status: Severity::Watch,
                 cause: IncidentCause::Latency,
                 basis: lower_bound(5),
-                ping_ms: 31.0,
+                ping_ms: Some(31.0),
                 usual: UsualPing {
                     median_ms: Some(5.0),
                     sample_count: 7,
                 },
                 loss_pct: 0.0,
+                jitter_ms: None,
             }
         );
 
@@ -426,6 +443,38 @@ mod tests {
         assert_eq!(incident.status, Severity::Critical);
         assert_eq!(incident.cause, IncidentCause::Loss);
         assert_eq!(incident.loss_pct, 33.3);
+    }
+
+    #[test]
+    fn an_incident_measured_during_a_match_counts_as_the_last_one() {
+        let mut matches = history(6, lower_bound(5), 5.0);
+        let mut spike = measured(day(14, 20), lower_bound(5), 44.0);
+        let mut lossy = measured(day(15, 20), lower_bound(5), 5.0);
+        let live = |measured_at: DateTime<FixedOffset>| ServerIncident {
+            session_id: 9,
+            match_number: 2,
+            started_at: measured_at.to_rfc3339(),
+            measured_at: measured_at.to_rfc3339(),
+            status: Severity::Critical,
+            cause: IncidentCause::Loss,
+            basis: lower_bound(5),
+            ping_ms: Some(5.0),
+            usual: UsualPing::default(),
+            loss_pct: 10.0,
+            jitter_ms: Some(1.0),
+        };
+        lossy.incident = Some(live(day(15, 21)));
+        matches.extend([spike.clone(), lossy]);
+        assert_eq!(
+            only(matches.clone()).last_incident,
+            Some(live(day(15, 21)))
+        );
+
+        matches.truncate(6);
+        spike.incident = Some(live(day(13, 20)));
+        matches.push(spike);
+        let incident = only(matches).last_incident.unwrap();
+        assert_eq!(incident.cause, IncidentCause::Latency);
     }
 
     #[test]

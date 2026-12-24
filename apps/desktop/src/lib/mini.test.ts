@@ -40,11 +40,21 @@ describe('Mini window samples', () => {
 })
 
 describe('Opening the mini window', () => {
-  it('only happens from the settings button', () => {
+  it('only happens from the settings and live screen buttons', () => {
     const callers = Object.entries(sources)
-      .filter(([file, text]) => file !== '/src/lib/tauri.ts' && /\bshowMiniWindow\b/.test(text))
+      .filter(
+        ([file, text]) => file !== '/src/lib/tauri.ts' && /\b(s|useS)howMiniWindow\b/.test(text)
+      )
       .map(([file]) => file)
 
-    expect(callers).toEqual(['/src/components/settings/mini-window-settings.tsx'])
+    expect(callers.sort()).toEqual([
+      '/src/components/mini/mini-window-button.tsx',
+      '/src/components/settings/mini-window-settings.tsx',
+      '/src/hooks/use-show-mini-window.ts',
+    ])
+    for (const file of callers.filter(file => file.endsWith('.tsx'))) {
+      expect(sources[file].match(/show\.mutate\(/g)).toHaveLength(1)
+      expect(sources[file]).toContain('onClick={() => show.mutate()}')
+    }
   })
 })

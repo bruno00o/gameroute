@@ -94,13 +94,13 @@ describe('formatting', () => {
 
 describe('cellDescription', () => {
   it('says there was no match for a cell that was never played', () => {
-    expect(cellDescription(1, 3, undefined)).toBe('Tuesday 3:00, no match')
+    expect(cellDescription(1, 3, 3, undefined)).toBe('Tuesday 3:00 to 6:00, no match')
   })
 
   it('flags a lower bound with ≥ on the ping, the usual and the gap', () => {
-    const text = cellDescription(4, 21, cell({ overUsualMs: 3, medianMs: 8, usualMs: 5 }))
+    const text = cellDescription(4, 21, 3, cell({ overUsualMs: 3, medianMs: 8, usualMs: 5 }))
 
-    expect(text).toContain('Friday 21:00, 6 matches')
+    expect(text).toContain('Friday 21:00 to 24:00, 6 matches')
     expect(text).toContain(`≥${NB}8.0${NB}ms against ≥${NB}5.0${NB}ms usual, gap ≥${NB}+3.0${NB}ms`)
     expect(text).not.toContain('Watch')
   })
@@ -109,6 +109,7 @@ describe('cellDescription', () => {
     const text = cellDescription(
       4,
       21,
+      3,
       cell({ atLeast: false, source: 'game', medianMs: 15, usualMs: 13, overUsualMs: 2 })
     )
 
@@ -120,42 +121,45 @@ describe('cellDescription', () => {
     const text = cellDescription(
       6,
       15,
+      3,
       cell({ weekday: 6, hour: 15, overUsualMs: 39.7, medianMs: 44, usualMs: 4.3, status: 'watch' })
     )
 
     expect(text).toContain('Watch')
-    expect(cellDescription(6, 15, cell({ lossPct: 2.5, status: 'degraded' }))).toContain('2.5%')
+    expect(cellDescription(6, 15, 3, cell({ lossPct: 2.5, status: 'degraded' }))).toContain('2.5%')
   })
 
   it('says the usual is not established when there is nothing to compare with', () => {
     const text = cellDescription(
       4,
       21,
+      3,
       cell({ usualMs: null, overUsualMs: null, comparedCount: 0 })
     )
 
     expect(text).toContain('usual not established yet')
     expect(
-      cellDescription(4, 21, cell({ medianMs: null, overUsualMs: null, usualMs: null }))
+      cellDescription(4, 21, 3, cell({ medianMs: null, overUsualMs: null, usualMs: null }))
     ).toContain('no ping measured')
   })
 })
 
 describe('gridTitle', () => {
   const rules = thresholds()
+  const scale = { usualMinSamples: 5, slotHours: 3 }
 
   it('states the widest gap with its measures and counts the cells beyond a threshold', () => {
     const title = gridTitle(
       game([
         cell({ weekday: 4, hour: 21, overUsualMs: 3 }),
-        cell({ weekday: 5, hour: 22, overUsualMs: 14, comparedCount: 1 }),
+        cell({ weekday: 5, hour: 18, overUsualMs: 14, comparedCount: 1 }),
       ]),
       rules,
-      5
+      scale
     )
 
     expect(title).toBe(
-      `Largest gap: ≥${NB}+14${NB}ms on ${weekdayName(5)} at 22:00, over 1 measure. No cell beyond a threshold (+20 ms or loss).`
+      `Largest gap: ≥${NB}+14${NB}ms on ${weekdayName(5)} from 18:00 to 21:00, over 1 measure. No cell beyond a threshold (+20 ms or loss).`
     )
   })
 
@@ -166,7 +170,7 @@ describe('gridTitle', () => {
         cell({ weekday: 6, hour: 15, overUsualMs: 39.7, comparedCount: 1, status: 'watch' }),
       ]),
       rules,
-      5
+      scale
     )
 
     expect(title).toContain('1 cell beyond a threshold (+20 ms or loss).')
@@ -176,7 +180,7 @@ describe('gridTitle', () => {
     const title = gridTitle(
       game([cell({ overUsualMs: null, usualMs: null, comparedCount: 0 })]),
       rules,
-      5
+      scale
     )
 
     expect(title).toBe(
@@ -185,7 +189,7 @@ describe('gridTitle', () => {
   })
 
   it('does not call a faster-than-usual cell a gap', () => {
-    expect(gridTitle(game([cell({ overUsualMs: -1.2 })]), rules, 5)).toBe(
+    expect(gridTitle(game([cell({ overUsualMs: -1.2 })]), rules, scale)).toBe(
       'No cell slower than your usual ping.'
     )
   })

@@ -1,4 +1,4 @@
-use crate::config::USUAL_PING_MIN_SAMPLES;
+use crate::config::{USUAL_PING_MIN_SAMPLES, WEEK_SLOT_HOURS};
 use crate::db::analytics::AnalyticsRepository;
 use crate::db::game_pings::GamePingRepository;
 use crate::db::ip_metadata::IpMetadataRepository;
@@ -7,7 +7,7 @@ use crate::db::traceroutes::TracerouteRepository;
 use crate::db::DbError;
 use crate::models::insights::{PingBasis, PingSource, WeekHourCell, WeekHourGame, WeekHourGrid};
 use crate::models::severity::Severity;
-use crate::services::matches::median;
+use crate::services::matches::{median, LiveRecords};
 use crate::services::usual::{assess, assessments, match_history, parse, Assessment, PingSample};
 use crate::services::usual::{SampleId, ServerMatch};
 use chrono::{DateTime, Datelike, FixedOffset, Local, SecondsFormat, TimeZone, Timelike, Utc};
@@ -108,7 +108,7 @@ pub fn week_hour_games<Tz: TimeZone>(
         let local = started.with_timezone(zone);
         let key = (
             local.weekday().num_days_from_monday() as u8,
-            local.hour() as u8,
+            local.hour() as u8 / WEEK_SLOT_HOURS * WEEK_SLOT_HOURS,
         );
         let played = games.entry(game.game_name.as_str()).or_insert(Played {
             first: started,
@@ -156,9 +156,19 @@ pub async fn week_hour_grid(
     metadata: Option<&IpMetadataRepository>,
     since: DateTime<Utc>,
 ) -> Result<WeekHourGrid, DbError> {
-    let history = match_history(analytics, periods, traceroutes, game_pings, metadata).await?;
+    let live = LiveRecords::stored();
+    let history = match_history(
+        analytics,
+        periods,
+        traceroutes,
+        game_pings,
+        metadata,
+        &live,
+    )
+    .await?;
     Ok(WeekHourGrid {
         since: since.to_rfc3339_opts(SecondsFormat::Secs, true),
+        slot_hours: WEEK_SLOT_HOURS,
         usual_min_samples: USUAL_PING_MIN_SAMPLES as u32,
         games: week_hour_games(&history.matches, since.fixed_offset(), &Local),
     })
@@ -210,12 +220,33 @@ mod tests {
         assert_eq!(at_cell(&cells, 6, 0).match_count, 1);
         assert!(cells
             .iter()
-            .all(|cell| !(cell.weekday == 5 && cell.hour == 22)));
+            .all(|cell| !(cell.weekday == 5 && cell.hour == 21)));
         let utc = week_hour_games(&matches, day(1, 0), &Utc);
         assert!(utc[0]
             .cells
             .iter()
-            .any(|cell| cell.weekday == 5 && cell.hour == 22));
+            .any(|cell| cell.weekday == 5 && cell.hour == 21));
+    }
+
+    #[test]
+    fn matches_started_within_three_hours_share_a_cell() {
+        let mut matches = usual_history();
+        for (minutes, ping_ms) in [(0, 6.0), (90, 45.0), (179, 7.0), (180, 9.0)] {
+            matches.push(measured(
+                day(18, 16) + chrono::Duration::minutes(minutes),
+                lower_bound(5),
+                ping_ms,
+            ));
+        }
+
+        let cells = cells(&matches);
+
+        let evening = at_cell(&cells, 4, 18);
+        assert_eq!(evening.match_count, 3);
+        assert_eq!(evening.compared_count, 3);
+        assert_eq!(evening.median_ms, Some(7.0));
+        assert_eq!(evening.status, Severity::Ok);
+        assert_eq!(at_cell(&cells, 4, 21).match_count, 1);
     }
 
     #[test]
@@ -226,11 +257,11 @@ mod tests {
 
         let cells = cells(&matches);
 
-        let friday = at_cell(&cells, 4, 23);
+        let friday = at_cell(&cells, 4, 21);
         assert_eq!(friday.over_usual_ms, Some(3.0));
         assert_eq!(friday.usual_ms, Some(5.0));
         assert_eq!(friday.status, Severity::Ok);
-        let saturday = at_cell(&cells, 5, 23);
+        let saturday = at_cell(&cells, 5, 21);
         assert_eq!(saturday.over_usual_ms, Some(26.0));
         assert_eq!(saturday.status, Severity::Watch);
     }
@@ -250,7 +281,7 @@ mod tests {
 
         let cells = cells(&matches);
 
-        let mixed = at_cell(&cells, 4, 23);
+        let mixed = at_cell(&cells, 4, 21);
         assert_eq!(mixed.sample_count, 1);
         assert_eq!(mixed.median_ms, Some(33.0));
         assert!(!mixed.at_least);
@@ -274,7 +305,7 @@ mod tests {
 
         let cells = cells(&matches);
 
-        let cell = at_cell(&cells, 4, 23);
+        let cell = at_cell(&cells, 4, 21);
         assert_eq!(cell.source, Some(PingSource::Game));
         assert_eq!(cell.median_ms, Some(15.0));
         assert_eq!(cell.usual_ms, Some(13.0));
@@ -291,7 +322,7 @@ mod tests {
 
         let cells = cells(&matches);
 
-        let first = at_cell(&cells, 4, 23);
+        let first = at_cell(&cells, 4, 21);
         assert_eq!(first.sample_count, 1);
         assert_eq!(first.compared_count, 0);
         assert_eq!(first.median_ms, Some(8.0));

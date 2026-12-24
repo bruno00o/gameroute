@@ -3,22 +3,17 @@ import { toast } from 'sonner'
 
 import * as m from '@/paraglide/messages'
 import type { MiniState } from '@/types/backend'
-import { getMiniState, setMiniAlwaysOnTop, showMiniWindow } from '@/lib/tauri'
+import { getMiniState, setMiniAlwaysOnTop } from '@/lib/tauri'
+import { MINI_STATE_KEY, useShowMiniWindow } from '@/hooks/use-show-mini-window'
 import { Button } from '@/components/ui/button'
 import { SwitchField } from '@/components/ui/switch'
 import { SettingRow, SettingsSection } from '@/components/settings/settings-section'
-
-const MINI_STATE_KEY = ['mini-state'] as const
 
 export function MiniWindowSettings() {
   const queryClient = useQueryClient()
   const { data: state } = useQuery({ queryKey: MINI_STATE_KEY, queryFn: getMiniState })
   const saveState = (next: MiniState) => queryClient.setQueryData(MINI_STATE_KEY, next)
-  const show = useMutation({
-    mutationFn: showMiniWindow,
-    onSuccess: saveState,
-    onError: () => toast.error(m.settings_mini_show_error()),
-  })
+  const show = useShowMiniWindow()
   const onTop = useMutation({
     mutationFn: setMiniAlwaysOnTop,
     onSuccess: saveState,

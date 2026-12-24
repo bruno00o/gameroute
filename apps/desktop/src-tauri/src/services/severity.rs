@@ -384,6 +384,29 @@ mod tests {
     }
 
     #[test]
+    fn a_stored_hop_needs_two_lost_probes_to_count() {
+        let route = |source: Option<&str>, loss: f64| {
+            let hops = [
+                db_hop(1, Some("192.168.1.254"), Some(0.5), 0.0),
+                DbHop {
+                    source: source.map(str::to_string),
+                    ..db_hop(2, Some(TARGET), Some(12.0), loss)
+                },
+            ];
+            route_status(&hops, TARGET)
+        };
+        for (source, one, two) in [
+            (None, 33.3, 66.7),
+            (Some("ICMP"), 100.0 / 3.0, 200.0 / 3.0),
+            (Some("TCP"), 10.0, 20.0),
+            (Some("UDP"), 10.0, 20.0),
+        ] {
+            assert_eq!(route(source, one), Severity::Ok, "{source:?}");
+            assert_eq!(route(source, two), Severity::Critical, "{source:?}");
+        }
+    }
+
+    #[test]
     fn assess_colours_loss_only_where_it_persists() {
         let mut traceroute = TracerouteWithHops {
             id: 1,
@@ -397,8 +420,8 @@ mod tests {
                 db_hop(1, Some("192.168.1.254"), Some(0.5), 33.3),
                 db_hop(2, Some("10.0.0.1"), Some(3.0), 0.0),
                 db_hop(3, None, None, 100.0),
-                db_hop(4, Some("87.245.1.1"), Some(5.0), 30.0),
-                db_hop(5, Some(TARGET), Some(12.0), 20.0),
+                db_hop(4, Some("87.245.1.1"), Some(5.0), 66.7),
+                db_hop(5, Some(TARGET), Some(12.0), 66.7),
             ],
             status: Severity::default(),
             route: None,

@@ -42,6 +42,8 @@ pub const TRACERT_MAX_CONSECUTIVE_TIMEOUTS: u32 = 7;
 
 pub const TRACE_FALLBACK_TARGET_LIMIT: usize = 5;
 
+pub const TRACE_RETRY_WINDOW_SECS: i64 = 900;
+
 pub const CDN_ASNS: &[u32] = &[
     13335, 209242, 20940, 16625, 33905, 21342, 32787, 35994, 54113, 22822, 15133, 60068, 200325,
 ];
@@ -52,8 +54,11 @@ pub const CDN_ASNS: &[u32] = &[
 /// hop to count as jittery.
 pub const LATENCY_SPIKE_THRESHOLD: f64 = 50.0;
 
-/// Minimum packet loss percentage for a hop to count as lossy.
-pub const PACKET_LOSS_THRESHOLD: f64 = 10.0;
+pub const TRACE_MIN_LOST_PROBES: u32 = 2;
+
+pub const TRACERT_PROBES_PER_HOP: u32 = 3;
+
+pub const TRACE_SERVICE_PROBES_PER_HOP: u32 = 10;
 
 // ── Severity ────────────────────────────────────────────────────────────────
 
@@ -84,6 +89,8 @@ pub const ROUTE_HISTORY_DAYS: u32 = 30;
 pub const WEEK_HOUR_GRID_DAYS: u32 = 90;
 
 pub const USUAL_PING_SAMPLES: usize = 20;
+
+pub const WEEK_SLOT_HOURS: u8 = 3;
 
 pub const USUAL_PING_MIN_SAMPLES: usize = 5;
 
@@ -148,6 +155,8 @@ pub const LIVE_STATUS_GAME_STALE_SECS: i64 = 25;
 pub const LIVE_STATUS_MIN_PROBES: u32 = 10;
 
 pub const LIVE_STATUS_MATCH_REFRESH_SECS: i64 = 5;
+
+pub const LIVE_STATUS_PROBES_SAVED_WAIT_SECS: u64 = 5;
 
 pub const LIVE_STATUS_USUAL_DAYS: i64 = 90;
 
@@ -238,6 +247,8 @@ pub const PIPE_READ_TIMEOUT_MS: u32 = 5000;
 pub const PIPE_CONNECT_ATTEMPTS: u32 = 4;
 
 pub const PIPE_BUSY_WAIT_MS: u32 = 2_000;
+
+pub const PIPE_RETRY_DELAY_MS: u64 = 200;
 
 /// Timeout (milliseconds) for traceroute via capture service (longer than capture).
 pub const TRACEROUTE_SERVICE_TIMEOUT_MS: u32 = 70_000;

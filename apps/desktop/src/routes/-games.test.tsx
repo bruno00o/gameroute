@@ -154,9 +154,8 @@ function mockLibrary(items = library, summary: ServerSummaryItem[] = servers) {
   })
 }
 
-function renderPage() {
+function renderPage(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const GamesPage = Route.options.component!
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <GamesPage />
@@ -267,6 +266,7 @@ describe('Games', () => {
           pingMs: 40,
           usual: { medianMs: 12, sampleCount: 18 },
           lossPct: 3,
+          jitterMs: null,
         },
       }),
     ])
@@ -307,6 +307,27 @@ describe('Games', () => {
     expect(row(/Rocket League/)).toHaveTextContent('Ignored')
     await user.click(ignored)
     expect(toggleGameMonitored).toHaveBeenCalledWith(4, true)
+  })
+
+  it('switches a game right after the onboarding or the home page listed the library', async () => {
+    let answer = () => {}
+    vi.mocked(toggleGameMonitored).mockReturnValue(
+      new Promise(resolve => {
+        answer = () => resolve(undefined)
+      })
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['games', 'onboarding'], library)
+    client.setQueryData(['games', 'monitored'], ['VALORANT'])
+    renderPage(client)
+    await screen.findByRole('row', { name: /VALORANT/ })
+
+    const toggle = within(row(/VALORANT/)).getByRole('switch', { name: 'Monitor VALORANT' })
+    await userEvent.setup().click(toggle)
+
+    expect(toggleGameMonitored).toHaveBeenCalledWith(1, false)
+    expect(row(/VALORANT/)).toHaveTextContent('Ignored')
+    answer()
   })
 
   it('adds a game by hand', async () => {

@@ -1,4 +1,4 @@
-use crate::commands::monitoring::{trace_session_targets, AppMonitoringState};
+use crate::commands::monitoring::{enqueue_traceroutes, AppMonitoringState};
 use crate::commands::{validate_pagination, CommandError};
 use crate::db::ip_metadata::IpMetadataRepository;
 use crate::db::sessions::SessionRepository;
@@ -12,8 +12,9 @@ use crate::models::recap::MatchRecap;
 use crate::models::session::{SessionDetail, SessionListFilter, SessionListPage, SessionMatch};
 use crate::models::traceroute_record::TracerouteWithHops;
 use crate::services::live_probe::{self, attach::attach_live_measures};
+use crate::services::matches::LiveRecords;
 use crate::services::recap::{build_recap, RecapInput};
-use crate::services::trace_targets::select_session_targets;
+use crate::services::trace_targets::{retry_targets, TraceTarget};
 use crate::services::usual::{match_history, MatchHistory};
 use crate::services::{matches, route_model, severity};
 use tauri::{AppHandle, State};
@@ -86,9 +87,10 @@ async fn rated_history() -> Result<MatchHistory, CommandError> {
         &traceroutes,
         game_pings.as_deref(),
         metadata.as_deref(),
+        &LiveRecords::stored(),
     )
     .await
-        .map_err(|e| CommandError::internal(e.to_string()))
+    .map_err(|e| CommandError::internal(e.to_string()))
 }
 
 #[tauri::command]
@@ -114,8 +116,29 @@ pub async fn get_session_list(
     .map_err(|e| CommandError::internal(e.to_string()))
 }
 
+async fn session_retry_targets(
+    session_id: i64,
+    ended_at: Option<&str>,
+    traceroutes: &[TracerouteWithHops],
+) -> Result<Vec<TraceTarget>, CommandError> {
+    let candidates = get_ip_period_repository()
+        .ok_or_else(|| CommandError::repo_not_initialized("IpPeriod"))?
+        .get_trace_candidates(session_id)
+        .await
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+    Ok(retry_targets(
+        ended_at,
+        chrono::Utc::now(),
+        &candidates,
+        traceroutes,
+    ))
+}
+
 #[tauri::command]
-pub async fn get_session_detail(id: i64) -> Result<Option<SessionDetail>, CommandError> {
+pub async fn get_session_detail(
+    state: State<'_, AppMonitoringState>,
+    id: i64,
+) -> Result<Option<SessionDetail>, CommandError> {
     if id <= 0 {
         return Err(CommandError::validation("Invalid session ID"));
     }
@@ -176,6 +199,11 @@ pub async fn get_session_detail(id: i64) -> Result<Option<SessionDetail>, Comman
         traceroutes.len()
     );
 
+    let can_retry_traces = !state.traceroute_service.is_running().await
+        && session_retry_targets(id, session.ended_at.as_deref(), &traceroutes)
+            .await
+            .is_ok_and(|targets| !targets.is_empty());
+
     Ok(Some(SessionDetail {
         id: session.id,
         game_name: session.game_name,
@@ -184,6 +212,7 @@ pub async fn get_session_detail(id: i64) -> Result<Option<SessionDetail>, Comman
         ip_periods,
         ip_summaries,
         traceroutes,
+        can_retry_traces,
     }))
 }
 
@@ -243,7 +272,7 @@ pub async fn get_match_recap(
     };
     let incidents = match get_match_incident_repository() {
         Some(repo) => repo
-            .get_for_session(session_id)
+            .get_confirmed(&[session_id])
             .await
             .map_err(|e| CommandError::internal(e.to_string()))?,
         None => Vec::new(),
@@ -304,30 +333,32 @@ pub async fn retry_traceroutes(
         });
     }
 
-    let ip_period_repo = get_ip_period_repository()
-        .ok_or_else(|| CommandError::repo_not_initialized("IpPeriod"))?;
-
-    let candidates = ip_period_repo
-        .get_trace_candidates(session_id)
+    let session = get_session_repository()
+        .ok_or_else(|| CommandError::repo_not_initialized("Session"))?
+        .get_session(session_id)
         .await
-        .map_err(|e| CommandError::internal(e.to_string()))?;
-
-    if select_session_targets(&candidates).is_empty() {
-        return Err(CommandError::validation("No IPs found for this session"));
-    }
-
+        .map_err(|e| CommandError::internal(e.to_string()))?
+        .ok_or_else(|| CommandError::validation("Session not found"))?;
     let traceroute_repo = get_traceroute_repository()
         .ok_or_else(|| CommandError::repo_not_initialized("Traceroute"))?;
-
-    traceroute_repo
-        .delete_traceroutes_for_session(session_id)
+    let traceroutes = traceroute_repo
+        .get_traceroutes_with_hops_for_session(session_id)
         .await
         .map_err(|e| CommandError::internal(e.to_string()))?;
 
-    let traceroute_service = state.traceroute_service.clone();
-    tokio::spawn(async move {
-        trace_session_targets(app, traceroute_service, session_id).await;
-    });
+    let targets =
+        session_retry_targets(session_id, session.ended_at.as_deref(), &traceroutes).await?;
+    if targets.is_empty() {
+        return Err(CommandError::validation("No trace to retry for this session"));
+    }
+
+    let ips: Vec<&str> = targets.iter().map(|target| target.ip.as_str()).collect();
+    traceroute_repo
+        .delete_unanswered_traceroutes(session_id, &ips)
+        .await
+        .map_err(|e| CommandError::internal(e.to_string()))?;
+
+    enqueue_traceroutes(app, state.traceroute_service.clone(), session_id, targets).await;
 
     Ok(())
 }
@@ -523,6 +554,7 @@ mod tests {
                 &self.traceroutes,
                 None,
                 None,
+                &LiveRecords::default(),
             )
             .await
             .unwrap()
@@ -559,7 +591,7 @@ mod tests {
     async fn session_list_pages_carry_network_status_and_totals() {
         let list = Listing::new().await;
         let lagging = list
-            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 33.3)))
+            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 66.7)))
             .await;
         let smooth = list
             .session("League of Legends", 12, Some(("162.249.75.1", 31.0, 0.0)))
@@ -596,7 +628,7 @@ mod tests {
     async fn session_list_keeps_only_sessions_to_review() {
         let list = Listing::new().await;
         let lagging = list
-            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 33.3)))
+            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 66.7)))
             .await;
         list.session("League of Legends", 12, Some(("162.249.75.1", 31.0, 0.0)))
             .await;

@@ -1,6 +1,12 @@
 import * as m from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
-import type { Severity, SeverityThresholds, WeekHourCell, WeekHourGame } from '@/types/backend'
+import type {
+  Severity,
+  SeverityThresholds,
+  WeekHourCell,
+  WeekHourGame,
+  WeekHourGrid,
+} from '@/types/backend'
 import { formatMs, formatNumber } from '@/lib/format'
 import { formatLoss, severityLabel } from '@/lib/matches'
 import { formatRouteMs } from '@/lib/route'
@@ -42,12 +48,16 @@ export function weekdays(): number[] {
   return Array.from({ length: WEEKDAYS }, (_, weekday) => weekday)
 }
 
-export function hours(): number[] {
-  return Array.from({ length: HOURS }, (_, hour) => hour)
+export function slotStarts(slotHours: number): number[] {
+  return Array.from({ length: HOURS / slotHours }, (_, slot) => slot * slotHours)
 }
 
 export function hourLabel(hour: number): string {
   return m.history_hour({ hour: String(hour) })
+}
+
+export function slotLabel(hour: number, slotHours: number): string {
+  return m.history_slot({ from: hourLabel(hour), to: hourLabel(hour + slotHours) })
 }
 
 export function neutralStep(watchMs: number): number {
@@ -85,9 +95,10 @@ function pingText(cell: WeekHourCell): string {
 export function cellDescription(
   weekday: number,
   hour: number,
+  slotHours: number,
   cell: WeekHourCell | undefined
 ): string {
-  const params = { day: weekdayName(weekday), hour: hourLabel(hour) }
+  const params = { day: weekdayName(weekday), slot: slotLabel(hour, slotHours) }
   if (!cell) return m.history_cell_never(params)
 
   const matches = counted(
@@ -162,7 +173,7 @@ export function beyondText(count: number, watchMs: number): string {
 export function gridTitle(
   game: WeekHourGame,
   thresholds: SeverityThresholds,
-  usualMinSamples: number
+  { usualMinSamples, slotHours }: Pick<WeekHourGrid, 'usualMinSamples' | 'slotHours'>
 ): string {
   const facts = gridFacts(game)
   const watchMs = thresholds.watch.overBaselineMs
@@ -175,7 +186,7 @@ export function gridTitle(
   const head = m.history_title_gap({
     gap: formatGap(widest.cell.overUsualMs, widest.cell.atLeast),
     day: weekdayName(widest.weekday),
-    hour: hourLabel(widest.hour),
+    slot: slotLabel(widest.hour, slotHours),
     measures: counted(widest.cell.comparedCount, m.history_measures_one, m.history_measures_other),
   })
   return `${head} ${beyondText(facts.beyond, watchMs)}`

@@ -206,7 +206,7 @@ pub fn run() {
                     tauri::async_runtime::spawn(traceroute::recheck_problem_hops());
 
                     tauri::async_runtime::spawn(
-                        services::live_status::recheck::recheck_router_incidents(),
+                        services::live_status::recheck::recheck_router_incidents(None),
                     );
 
                     tauri::async_runtime::spawn(game_logs::import::backfill_game_pings());

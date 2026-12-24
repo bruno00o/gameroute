@@ -244,11 +244,24 @@ impl TracerouteRepository {
         Ok(())
     }
 
-    pub async fn delete_traceroutes_for_session(&self, session_id: i64) -> Result<(), DbError> {
-        sqlx::query("DELETE FROM traceroutes WHERE session_id = $1")
-            .bind(session_id)
-            .execute(&self.pool)
-            .await?;
+    pub async fn delete_unanswered_traceroutes(
+        &self,
+        session_id: i64,
+        target_ips: &[&str],
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "DELETE FROM traceroutes
+             WHERE session_id = $1
+               AND target_ip IN (SELECT value FROM json_each($2))
+               AND NOT EXISTS (
+                   SELECT 1 FROM hops h
+                   WHERE h.traceroute_id = traceroutes.id AND h.latency_avg IS NOT NULL
+               )",
+        )
+        .bind(session_id)
+        .bind(serde_json::to_string(target_ips).unwrap_or_default())
+        .execute(&self.pool)
+        .await?;
 
         Ok(())
     }
@@ -337,6 +350,8 @@ pub fn get_traceroute_repository() -> Option<Arc<TracerouteRepository>> {
 mod tests {
     use super::*;
     use crate::db::create_test_pool;
+    use crate::db::hops::HopRepository;
+    use crate::models::session::HopData;
 
     async fn create_test_repo() -> TracerouteRepository {
         let pool = create_test_pool().await;
@@ -448,6 +463,42 @@ mod tests {
             .unwrap();
 
         assert_eq!(repo.get_traced_ips(1).await.unwrap(), vec!["162.249.72.5".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn a_trace_that_got_an_answer_is_never_deleted_by_a_retry() {
+        let repo = create_test_repo().await;
+        let hops = HopRepository::new(repo.pool.clone());
+        let mut traced = Vec::new();
+        for (ip, rtt) in [
+            ("162.249.72.1", Some(12.0)),
+            ("162.249.72.2", None),
+            ("162.249.72.3", None),
+        ] {
+            let data = TracerouteData::new(1, ip.to_string(), "2026-01-25T10:00:00Z".to_string());
+            let id = repo.insert_traceroute(&data).await.unwrap();
+            let hop = HopData {
+                hop_number: 1,
+                ip: rtt.map(|_| "192.168.1.1".to_string()),
+                hostname: None,
+                latency_min: rtt,
+                latency_avg: rtt,
+                latency_max: rtt,
+                packet_loss: Some(0.0),
+                is_problem_hop: false,
+                source: None,
+            };
+            hops.insert_hops_batch(id, &[hop]).await.unwrap();
+            traced.push(id);
+        }
+
+        repo.delete_unanswered_traceroutes(1, &["162.249.72.1", "162.249.72.2"])
+            .await
+            .unwrap();
+
+        assert!(repo.get_traceroute(traced[0]).await.unwrap().is_some());
+        assert!(repo.get_traceroute(traced[1]).await.unwrap().is_none());
+        assert!(repo.get_traceroute(traced[2]).await.unwrap().is_some());
     }
 
     #[tokio::test]

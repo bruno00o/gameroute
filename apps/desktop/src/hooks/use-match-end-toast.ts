@@ -17,7 +17,7 @@ export function useMatchEndToast() {
   useEffect(() => {
     let current: Match | null = null
 
-    const openRecap = async (match: Match) => {
+    const openMatch = async (match: Match) => {
       const id = String(match.sessionId)
       try {
         const target = matchStartingAt(
@@ -26,7 +26,7 @@ export function useMatchEndToast() {
         )
         if (target) {
           await navigate({
-            to: '/sessions/$id/matches/$n/recap',
+            to: '/sessions/$id/matches/$n',
             params: { id, n: String(target.number) },
           })
           return
@@ -51,8 +51,8 @@ export function useMatchEndToast() {
           description,
           duration: TOAST_MS,
           action: {
-            label: m.match_end_open(),
-            onClick: () => void openRecap(match),
+            label: m.match_open(),
+            onClick: () => void openMatch(match),
           },
         })
       } catch (e) {

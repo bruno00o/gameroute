@@ -1,35 +1,85 @@
-use crate::config::{GAME_LOG_SLACK_SECS, GAME_PING_MATCH_GRACE_SECS};
+use crate::config::{GAME_LOG_SLACK_SECS, GAME_PING_MATCH_GRACE_SECS, LIVE_STATUS_MIN_PROBES};
 use crate::db::game_pings::GamePingRepository;
 use crate::db::ip_periods::IpPeriodRepository;
+use crate::db::live_probes::{LiveProbeRepository, MatchProbes};
+use crate::db::match_incidents::MatchIncidentRepository;
 use crate::db::traceroutes::TracerouteRepository;
-use crate::db::DbError;
+use crate::db::{get_live_probe_repository, get_match_incident_repository, DbError};
 use crate::models::flow_kind::FlowKind;
 use crate::models::game_ping::GamePingSample;
 use crate::models::hop::ProbedHop;
 use crate::models::insights::PingSource;
 use crate::models::ip_period::{FlowPeriod, IpPeriod};
+use crate::models::live_status::MatchIncident;
 use crate::models::session::{
     FlowOperator, GameMeasure, MatchSummary, MeasuredFlow, RegionPing, RegionPings, SessionMatch,
     TraceMeasure,
 };
 use crate::models::severity::Severity;
 use crate::models::traceroute_record::TracerouteWithHops;
-use crate::services::severity::{measured_hop, route_status};
+use crate::services::severity::{measured_hop, rank, route_status};
 use crate::services::trace_targets::is_traceable_game_server;
 use crate::services::traceroute::persistent_loss_onset;
 use crate::services::usual::assess;
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 pub struct MatchedSession {
     pub matches: Vec<SessionMatch>,
     pub traces: Vec<TracerouteWithHops>,
 }
 
+#[derive(Clone, Default)]
+pub struct LiveRecords {
+    pub incidents: Option<Arc<MatchIncidentRepository>>,
+    pub probes: Option<Arc<LiveProbeRepository>>,
+}
+
+impl LiveRecords {
+    pub fn stored() -> Self {
+        Self {
+            incidents: get_match_incident_repository(),
+            probes: get_live_probe_repository(),
+        }
+    }
+
+    async fn incidents_for(
+        &self,
+        session_ids: &[i64],
+    ) -> Result<HashMap<i64, Vec<MatchIncident>>, DbError> {
+        let mut found: HashMap<i64, Vec<MatchIncident>> = HashMap::new();
+        if let Some(incidents) = &self.incidents {
+            for incident in incidents.get_confirmed(session_ids).await? {
+                found.entry(incident.session_id).or_default().push(incident);
+            }
+        }
+        Ok(found)
+    }
+
+    async fn losses_for(&self, session_ids: &[i64]) -> Result<HashMap<i64, f64>, DbError> {
+        let Some(probes) = &self.probes else {
+            return Ok(HashMap::new());
+        };
+        Ok(probes
+            .get_match_probes(session_ids)
+            .await?
+            .iter()
+            .filter_map(|probes| Some((probes.period_id, live_loss_pct(probes)?)))
+            .collect())
+    }
+}
+
+fn live_loss_pct(probes: &MatchProbes) -> Option<f64> {
+    let watched = probes.received > 0 && probes.sent >= i64::from(LIVE_STATUS_MIN_PROBES);
+    watched.then(|| round((probes.sent - probes.received) as f64 * 100.0 / probes.sent as f64))
+}
+
 pub async fn matched_sessions(
     periods: &IpPeriodRepository,
     traceroutes: &TracerouteRepository,
     game_pings: Option<&GamePingRepository>,
+    live: &LiveRecords,
     session_ids: &[i64],
 ) -> Result<HashMap<i64, MatchedSession>, DbError> {
     if session_ids.is_empty() {
@@ -54,12 +104,20 @@ pub async fn matched_sessions(
         }
     }
 
+    let mut incidents = live.incidents_for(session_ids).await?;
+    let losses = live.losses_for(session_ids).await?;
+
     Ok(session_ids
         .iter()
         .map(|&id| {
             let traces = traces.remove(&id).unwrap_or_default();
-            let pings = pings.remove(&id).unwrap_or_default();
-            let matches = build_matches(flows.remove(&id).unwrap_or_default(), &traces, &pings);
+            let measures = Measures {
+                traces: &traces,
+                pings: &pings.remove(&id).unwrap_or_default(),
+                incidents: &incidents.remove(&id).unwrap_or_default(),
+                losses: &losses,
+            };
+            let matches = build_matches(flows.remove(&id).unwrap_or_default(), &measures);
             (id, MatchedSession { matches, traces })
         })
         .collect())
@@ -82,18 +140,58 @@ pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
         status: matches
             .iter()
             .map(|game| game.flow.status)
-            .max_by_key(|status| weight(*status)),
+            .max_by_key(|status| rank(*status)),
     }
 }
 
-fn weight(status: Severity) -> u8 {
-    match status {
-        Severity::Unmeasured => 0,
-        Severity::Ok => 1,
-        Severity::Watch => 2,
-        Severity::Degraded => 3,
-        Severity::Critical => 4,
-    }
+pub fn worst_incident(incidents: &[MatchIncident]) -> Option<&MatchIncident> {
+    incidents
+        .iter()
+        .rev()
+        .max_by_key(|incident| rank(incident.status))
+}
+
+pub fn with_incidents(status: Severity, incidents: &[MatchIncident]) -> Severity {
+    worst_incident(incidents)
+        .map(|incident| incident.status)
+        .filter(|worst| rank(*worst) > rank(status))
+        .unwrap_or(status)
+}
+
+pub fn incident_span(
+    incident: &MatchIncident,
+    match_end: DateTime<Utc>,
+) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let from = utc(&incident.started_at)?;
+    let to = incident
+        .ended_at
+        .as_deref()
+        .and_then(utc)
+        .unwrap_or(match_end)
+        .max(from + Duration::seconds(1));
+    Some((from, to))
+}
+
+pub fn match_incidents(
+    period: &IpPeriod,
+    incidents: &[MatchIncident],
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Vec<MatchIncident> {
+    incidents
+        .iter()
+        .filter(|incident| incident.server_ip == period.ip && incident.server_port == period.port)
+        .filter(|incident| {
+            incident_span(incident, to).is_some_and(|(start, end)| start < to && end > from)
+        })
+        .map(|incident| MatchIncident {
+            ended_at: incident
+                .ended_at
+                .clone()
+                .or_else(|| Some(period.ended_at.clone())),
+            ..incident.clone()
+        })
+        .collect()
 }
 
 pub fn median(mut values: Vec<f64>) -> Option<f64> {
@@ -109,23 +207,31 @@ pub fn median(mut values: Vec<f64>) -> Option<f64> {
     })
 }
 
-fn build_matches(
-    flows: Vec<FlowPeriod>,
-    traces: &[TracerouteWithHops],
-    pings: &[GamePingSample],
-) -> Vec<SessionMatch> {
+struct Measures<'a> {
+    traces: &'a [TracerouteWithHops],
+    pings: &'a [GamePingSample],
+    incidents: &'a [MatchIncident],
+    losses: &'a HashMap<i64, f64>,
+}
+
+fn build_matches(flows: Vec<FlowPeriod>, measures: &Measures) -> Vec<SessionMatch> {
     let (voice, games): (Vec<FlowPeriod>, Vec<FlowPeriod>) = flows
         .into_iter()
         .partition(|flow| flow.period.flow_kind.as_deref() == Some(FlowKind::Voice.as_str()));
+    let voice_measures = Measures {
+        pings: &[],
+        incidents: &[],
+        ..*measures
+    };
     let voice: Vec<MeasuredFlow> = voice
         .into_iter()
-        .map(|flow| measure(flow, traces, &[]))
+        .map(|flow| measure(flow, &voice_measures))
         .collect();
 
     games
         .into_iter()
         .filter(is_match)
-        .map(|flow| measure(flow, traces, pings))
+        .map(|flow| measure(flow, measures))
         .zip(1u32..)
         .map(|(flow, number)| SessionMatch {
             number,
@@ -240,39 +346,29 @@ fn region_pings_before(period: &IpPeriod, pings: &[GamePingSample]) -> Option<Re
     })
 }
 
-fn measure(
-    flow: FlowPeriod,
-    traces: &[TracerouteWithHops],
-    pings: &[GamePingSample],
-) -> MeasuredFlow {
+fn measure(flow: FlowPeriod, measures: &Measures) -> MeasuredFlow {
     let operator = operator(&flow);
     let period = flow.period;
-    let trace = traces.iter().find(|trace| trace.target_ip == period.ip);
-    let trace_measure = trace.map(|trace| trace_measure(trace, &period.started_at));
-    let game = reported_at_server(&period, pings);
-    let region_pings = region_pings_before(&period, pings);
-    let status = match &game {
-        Some(game) => {
-            let loss = game
-                .loss_pct
-                .or_else(|| trace_measure.as_ref()?.loss_pct)
-                .unwrap_or(0.0);
-            assess(game.ping_ms, None, loss).0
-        }
-        None => trace.map_or(Severity::Unmeasured, |trace| {
-            route_status(&trace.hops, &trace.target_ip)
-        }),
+    let trace = measures
+        .traces
+        .iter()
+        .find(|trace| trace.target_ip == period.ip);
+    let incidents = match (utc(&period.started_at), utc(&period.ended_at)) {
+        (Some(from), Some(to)) => match_incidents(&period, measures.incidents, from, to),
+        _ => Vec::new(),
     };
 
-    MeasuredFlow {
+    let mut flow = MeasuredFlow {
         period_id: period.id,
         duration_secs: seconds_between(&period.started_at, &period.ended_at),
-        trace: trace_measure,
-        game,
-        region_pings,
+        trace: trace.map(|trace| trace_measure(trace, &period.started_at)),
+        game: reported_at_server(&period, measures.pings),
+        region_pings: region_pings_before(&period, measures.pings),
         access: None,
         region_estimate: None,
-        status,
+        live_loss_pct: measures.losses.get(&period.id).copied(),
+        incidents,
+        status: Severity::Unmeasured,
         ip: period.ip,
         protocol: period.protocol,
         port: period.port,
@@ -280,7 +376,15 @@ fn measure(
         ended_at: period.ended_at,
         packet_count: period.packet_count,
         operator,
-    }
+    };
+    let status = match &flow.game {
+        Some(game) => assess(game.ping_ms, None, flow.rated_loss_pct()).0,
+        None => trace.map_or(Severity::Unmeasured, |trace| {
+            route_status(&trace.hops, &trace.target_ip)
+        }),
+    };
+    flow.status = with_incidents(status, &flow.incidents);
+    flow
 }
 
 fn trace_measure(trace: &TracerouteWithHops, flow_started_at: &str) -> TraceMeasure {
@@ -349,7 +453,7 @@ mod tests {
         traceroutes: &TracerouteRepository,
         id: i64,
     ) -> Result<Vec<SessionMatch>, DbError> {
-        Ok(matched_sessions(periods, traceroutes, None, &[id])
+        Ok(matched_sessions(periods, traceroutes, None, &LiveRecords::default(), &[id])
             .await?
             .remove(&id)
             .map(|session| session.matches)
@@ -361,7 +465,7 @@ mod tests {
         traceroutes: &TracerouteRepository,
         ids: &[i64],
     ) -> Result<HashMap<i64, MatchSummary>, DbError> {
-        Ok(matched_sessions(periods, traceroutes, None, ids)
+        Ok(matched_sessions(periods, traceroutes, None, &LiveRecords::default(), ids)
             .await?
             .into_iter()
             .map(|(id, session)| (id, summarize(&session.matches)))
@@ -452,7 +556,7 @@ mod tests {
 
         async fn matches(&self) -> Vec<SessionMatch> {
             let pings = GamePingRepository::new(self.pool.clone());
-            matched_sessions(&self.periods, &self.traces, Some(&pings), &[1])
+            matched_sessions(&self.periods, &self.traces, Some(&pings), &LiveRecords::default(), &[1])
                 .await
                 .unwrap()
                 .remove(&1)
@@ -909,7 +1013,7 @@ mod tests {
             .await;
         session.trace(RIOT, 30, &route_to_silent_riot()).await;
         session
-            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 33.3))
+            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 66.7))
             .await;
 
         let summary = summarize(&session.matches().await);
@@ -1052,7 +1156,7 @@ mod tests {
         rate_limited[1].packet_loss = Some(66.7);
         session.trace(RIOT, 30, &rate_limited).await;
         session
-            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 33.3))
+            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 66.7))
             .await;
 
         let matches = session.matches().await;
@@ -1061,7 +1165,7 @@ mod tests {
         assert_eq!(first.trace.as_ref().unwrap().loss_pct, Some(0.0));
         assert_eq!(first.status, Severity::Ok);
         let second = &matches[1].flow;
-        assert_eq!(second.trace.as_ref().unwrap().loss_pct, Some(33.3));
+        assert_eq!(second.trace.as_ref().unwrap().loss_pct, Some(66.7));
         assert_eq!(second.status, Severity::Critical);
     }
 }

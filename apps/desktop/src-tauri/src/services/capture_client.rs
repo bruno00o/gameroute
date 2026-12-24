@@ -5,8 +5,8 @@
 
 use crate::config::{
     CAPTURE_SERVICE_PIPE_NAME, CAPTURE_SERVICE_TOTAL_TIMEOUT_MS, PIPE_BUSY_WAIT_MS,
-    PIPE_CONNECT_ATTEMPTS, PIPE_READ_TIMEOUT_MS, TRACEROUTE_SERVICE_TIMEOUT_MS,
-    UDP_CAPTURE_DURATION_SECS,
+    PIPE_CONNECT_ATTEMPTS, PIPE_READ_TIMEOUT_MS, PIPE_RETRY_DELAY_MS,
+    TRACEROUTE_SERVICE_TIMEOUT_MS, UDP_CAPTURE_DURATION_SECS,
 };
 use crate::models::capture_protocol::{
     CaptureRequest, CaptureStatus, CapturedEndpoint, ServiceHop, ServiceRequest, ServiceResponse,
@@ -198,6 +198,28 @@ fn convert_service_hops(service_hops: &[ServiceHop]) -> Vec<HopResult> {
         .collect()
 }
 
+pub fn check_service_pipe(pipe_name: &str) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    use windows_sys::Win32::Foundation::ERROR_PIPE_BUSY;
+
+    let mut attempt = 0;
+    loop {
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(pipe_name);
+        attempt += 1;
+        match opened {
+            Ok(_) => return Ok(()),
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => return Ok(()),
+            Err(e) if e.kind() == ErrorKind::NotFound && attempt < PIPE_CONNECT_ATTEMPTS => {
+                std::thread::sleep(Duration::from_millis(PIPE_RETRY_DELAY_MS));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 fn connect_and_communicate(
     request_len: &[u8; 4],
     request_json: &[u8],
@@ -247,7 +269,7 @@ fn connect_and_communicate(
                 WaitNamedPipeW(pipe_name_wide.as_ptr(), PIPE_BUSY_WAIT_MS);
             },
             ERROR_FILE_NOT_FOUND if attempt < PIPE_CONNECT_ATTEMPTS => {
-                std::thread::sleep(std::time::Duration::from_millis(200));
+                std::thread::sleep(Duration::from_millis(PIPE_RETRY_DELAY_MS));
             }
             _ => return Err(format!("Service not available (error {})", err)),
         }
@@ -380,6 +402,67 @@ fn connect_and_communicate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+
+    fn pipe_name() -> String {
+        format!(r"\\.\pipe\GameRouteTest-{}", uuid::Uuid::new_v4())
+    }
+
+    fn single_pipe(name: &str) -> OwnedHandle {
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+        use windows_sys::Win32::System::Pipes::{CreateNamedPipeW, PIPE_TYPE_BYTE};
+
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let handle = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE,
+                1,
+                64,
+                64,
+                0,
+                std::ptr::null(),
+            )
+        };
+        assert_ne!(handle, INVALID_HANDLE_VALUE);
+        unsafe { OwnedHandle::from_raw_handle(handle) }
+    }
+
+    #[test]
+    fn a_service_busy_with_another_client_counts_as_running() {
+        let name = pipe_name();
+        let _server = single_pipe(&name);
+        let _client = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&name)
+            .unwrap();
+
+        assert!(std::fs::OpenOptions::new().read(true).open(&name).is_err());
+        assert!(check_service_pipe(&name).is_ok());
+    }
+
+    #[test]
+    fn a_pipe_missing_between_two_clients_is_checked_again() {
+        let name = pipe_name();
+        let served = name.clone();
+        let server = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(PIPE_RETRY_DELAY_MS / 2));
+            single_pipe(&served)
+        });
+
+        assert!(check_service_pipe(&name).is_ok());
+        drop(server.join().unwrap());
+    }
+
+    #[test]
+    fn a_stopped_service_is_reported() {
+        let error = check_service_pipe(&pipe_name()).unwrap_err();
+
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    }
 
     #[tokio::test]
     async fn test_empty_ports_returns_empty() {

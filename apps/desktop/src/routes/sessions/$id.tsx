@@ -66,7 +66,7 @@ function SessionPage() {
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const sessionId = Number(id)
-  const { valid, ongoing, detailQuery, matchesQuery, thresholds } = useSessionData(sessionId)
+  const { valid, detailQuery, matchesQuery, thresholds } = useSessionData(sessionId)
   const detail = detailQuery.data
   const matches = matchesQuery.data
 
@@ -83,7 +83,7 @@ function SessionPage() {
 
   const retryMutation = useMutation({
     mutationFn: () => retryTraceroutes(sessionId),
-    onSuccess: () => {
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['session', sessionId] })
     },
     onError: (err: unknown) => {
@@ -129,6 +129,8 @@ function SessionPage() {
     }
   }
 
+  const retry = detail.canRetryTraces ? () => retryMutation.mutate() : undefined
+
   const actions = (
     <SessionActions
       onCopyDiagnostic={() =>
@@ -147,7 +149,7 @@ function SessionPage() {
       }
       onExportCsv={() => exportSessionDetail(detail)}
       onPrepareReport={() => navigate({ to: '/reports', search: { session: sessionId } })}
-      onRetry={ongoing ? undefined : () => retryMutation.mutate()}
+      onRetry={retry}
       onDelete={() => setConfirmDelete(true)}
     />
   )
@@ -166,7 +168,7 @@ function SessionPage() {
             params: { id, n: String(match.number) },
           })
         }
-        onRetry={() => retryMutation.mutate()}
+        onRetry={retry}
         retrying={retryMutation.isPending}
         now={detailQuery.dataUpdatedAt}
       />

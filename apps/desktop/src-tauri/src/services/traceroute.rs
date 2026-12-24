@@ -1,6 +1,6 @@
 use crate::config::{
-    LATENCY_SPIKE_THRESHOLD, PACKET_LOSS_THRESHOLD, TRACEROUTE_MAX_CONCURRENT,
-    TRACEROUTE_MAX_HOPS,
+    LATENCY_SPIKE_THRESHOLD, TRACEROUTE_MAX_CONCURRENT, TRACEROUTE_MAX_HOPS,
+    TRACE_MIN_LOST_PROBES,
 };
 use crate::db::{get_hop_repository, get_traceroute_repository};
 use crate::models::flow_kind::FlowKind;
@@ -348,7 +348,7 @@ pub fn merge_probe_hops(
 }
 
 fn is_lossy<H: ProbedHop>(hop: &H) -> bool {
-    hop.loss_pct() >= PACKET_LOSS_THRESHOLD
+    hop.lost_probes() >= TRACE_MIN_LOST_PROBES
 }
 
 fn is_jittery<H: ProbedHop>(hop: &H) -> bool {
@@ -738,7 +738,7 @@ mod tests {
     fn unreachable_persistent_loss_route() -> Vec<HopResult> {
         vec![
             lossy(1, "192.168.1.254", 0.5, 0, 3),
-            lossy(2, "10.0.0.1", 3.0, 1, 3),
+            lossy(2, "10.0.0.1", 3.0, 2, 3),
             lossy(3, "104.160.1.1", 9.0, 2, 3),
             HopResult::timeout(4, 3),
         ]
@@ -809,6 +809,21 @@ mod tests {
     #[test]
     fn loss_at_destination_only_is_flagged() {
         assert_eq!(identify_problem_hop(&destination_loss_route(), TARGET), Some(3));
+    }
+
+    #[test]
+    fn a_single_lost_probe_is_never_a_loss() {
+        for sent in [3, 10] {
+            let route = |lost| {
+                vec![
+                    lossy(1, "192.168.1.254", 0.5, 0, sent),
+                    lossy(2, "10.0.0.1", 3.0, lost, sent),
+                    lossy(3, TARGET, 12.0, lost, sent),
+                ]
+            };
+            assert_eq!(identify_problem_hop(&route(1), TARGET), None);
+            assert_eq!(identify_problem_hop(&route(2), TARGET), Some(2));
+        }
     }
 
     #[test]

@@ -2,7 +2,9 @@ import type { MatchReason } from '@gameroute/shared'
 import * as m from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
 import type {
+  FaultZone,
   FlowOperator,
+  MatchIncident,
   MeasuredFlow,
   OperatorRoute,
   RouteZone,
@@ -12,7 +14,7 @@ import type {
   TraceMeasure,
   TracerouteWithHops,
 } from '@/types/backend'
-import { formatClock, formatElapsed, formatMs, formatPercent } from '@/lib/format'
+import { formatClock, formatDuration, formatElapsed, formatMs, formatPercent } from '@/lib/format'
 import { shortOperatorName } from '@/lib/operators'
 import { formatRouteMs, segmentAt, segmentName, zoneLabel } from '@/lib/route'
 
@@ -84,15 +86,85 @@ export type PingMeasure = Pick<
 
 export function matchMeasure(flow: MeasuredFlow): PingMeasure | null {
   const game = flow.game
-  if (!game) return flow.trace
+  if (!game) {
+    if (!flow.trace || flow.liveLossPct == null) return flow.trace
+    return { ...flow.trace, lossPct: flow.liveLossPct }
+  }
   return {
     pingMs: game.pingMs,
     atDestination: true,
     measuredHop: null,
-    lossPct: game.lossPct ?? flow.trace?.lossPct ?? null,
+    lossPct: game.lossPct ?? flow.liveLossPct ?? flow.trace?.lossPct ?? null,
     jitterMs: game.jitterMs ?? flow.trace?.jitterMs ?? null,
     usual: game.usual,
   }
+}
+
+function ratedLoss(flow: MeasuredFlow): number {
+  if (flow.game?.lossPct != null) return flow.game.lossPct
+  return flow.liveLossPct != null ? 0 : (flow.trace?.lossPct ?? 0)
+}
+
+export function worstIncident(flow: MeasuredFlow): MatchIncident | null {
+  return flow.incidents.reduce<MatchIncident | null>(
+    (worst, incident) => (!worst || RANK[incident.status] > RANK[worst.status] ? incident : worst),
+    null
+  )
+}
+
+function ratingIncident(flow: MeasuredFlow): MatchIncident | null {
+  const incident = worstIncident(flow)
+  return incident?.status === flow.status ? incident : null
+}
+
+export function incidentWhere(incident: MatchIncident): string | null {
+  const operator = shortOperatorName(incident.operator)
+  switch (incident.zone) {
+    case 'home':
+      return m.recap_where_home()
+    case 'isp':
+      return m.recap_where_isp()
+    case 'transit':
+      return operator ? m.recap_where_operator({ operator }) : m.recap_where_transit()
+    case 'service':
+      return m.recap_where_service()
+    case 'after_isp':
+      return m.recap_where_after_isp()
+    case 'not_home':
+      return m.recap_where_not_home()
+    default:
+      return null
+  }
+}
+
+function incidentProblem(incident: MatchIncident): string {
+  if (incident.cause === 'loss' && incident.lossPct != null) {
+    return m.recap_value_loss({ value: formatLoss(incident.lossPct) })
+  }
+  if (incident.cause === 'jitter' && incident.jitterMs != null) {
+    return m.recap_value_jitter({ value: formatMs(incident.jitterMs) })
+  }
+  return incident.pingMs == null
+    ? severityLabel(incident.status)
+    : m.recap_value_ping({ value: formatRouteMs(incident.pingMs, incident.atLeast) })
+}
+
+function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
+  const end = Date.parse(incident.endedAt ?? flow.endedAt)
+  return formatDuration(Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000)))
+}
+
+export function incidentReason(flow: MeasuredFlow, incident: MatchIncident): string {
+  const where = incidentWhere(incident)
+  const params = {
+    duration: incidentDuration(flow, incident),
+    where: where ? ` ${where}` : '',
+    at: formatClock(incident.startedAt),
+    problem: incidentProblem(incident),
+  }
+  return flow.incidents.length === 1
+    ? m.match_why_incident_one(params)
+    : m.match_why_incident_other({ ...params, count: String(flow.incidents.length) })
 }
 
 export function regionPingsText(flow: MeasuredFlow, game: string): string | null {
@@ -202,6 +274,13 @@ const LEVELS = ['watch', 'degraded', 'critical'] as const
 
 type ThresholdLevel = (typeof LEVELS)[number]
 
+export function measuresNote(flows: MeasuredFlow[], detailed: boolean): string {
+  if (flows.some(flow => flow.liveLossPct != null)) {
+    return detailed ? m.matches_note_live() : m.matches_note_simple_live()
+  }
+  return detailed ? m.matches_note() : m.matches_note_simple()
+}
+
 export function pingSourceNote(
   flow: MeasuredFlow,
   route: OperatorRoute | null | undefined
@@ -220,16 +299,20 @@ export function formatUsualPing(trace: PingMeasure): string | null {
 
 export function thresholdRules(
   thresholds: SeverityThresholds,
-  usual: number | null = null
+  { usual, live }: { usual: number | null; live: boolean }
 ): { level: ThresholdLevel; rule: string }[] {
   return LEVELS.map(level => {
-    const loss = formatLoss(thresholds[level].lossPct)
+    const { lossPct, rttMs, overBaselineMs, jitterMs } = thresholds[level]
+    const loss = formatLoss(lossPct)
+    const rule =
+      usual == null
+        ? m.match_why_rule({ loss, ping: formatRouteMs(rttMs) })
+        : m.match_why_rule_usual({ loss, over: formatRouteMs(overBaselineMs) })
     return {
       level,
-      rule:
-        usual == null
-          ? m.match_why_rule({ loss, ping: formatRouteMs(thresholds[level].rttMs) })
-          : m.match_why_rule_usual({ loss, over: formatRouteMs(thresholds[level].overBaselineMs) }),
+      rule: live
+        ? m.match_why_rule_jitter({ rule, jitter: formatMs(jitterMs, { digits: 0 }) })
+        : rule,
     }
   })
 }
@@ -240,9 +323,11 @@ export function matchReason(
 ): MatchReason | null {
   const trace = matchMeasure(flow)
   if (flow.status === 'unmeasured' || flow.status === 'ok' || trace?.pingMs == null) return null
+  const incident = ratingIncident(flow)
+  if (incident) return incident.cause === 'loss' ? 'loss' : null
   const threshold = thresholds?.[flow.status]
   if (!threshold) return null
-  if ((trace.lossPct ?? 0) >= threshold.lossPct) return 'loss'
+  if (ratedLoss(flow) >= threshold.lossPct) return 'loss'
   const usual = usualPing(trace)
   if (usual != null && trace.pingMs - usual >= threshold.overBaselineMs) return 'ping_over_usual'
   if (usual == null && trace.pingMs >= threshold.rttMs) return 'ping_high'
@@ -250,11 +335,17 @@ export function matchReason(
 }
 
 export function statusReason(flow: MeasuredFlow, thresholds?: SeverityThresholds | null): string {
+  const incident = ratingIncident(flow)
+  if (incident) return incidentReason(flow, incident)
   const trace = matchMeasure(flow)
   if (flow.status === 'unmeasured' || trace?.pingMs == null) return m.match_why_unmeasured()
   const ping = formatFlowPing(trace)
   const loss = formatLoss(trace.lossPct ?? 0)
-  if (flow.status === 'ok') return m.match_why_ok({ ping, loss })
+  if (flow.status === 'ok') {
+    return flow.liveLossPct == null
+      ? m.match_why_ok({ ping, loss })
+      : m.match_why_ok_live({ ping, loss })
+  }
   const threshold = thresholds?.[flow.status]
   switch (matchReason(flow, thresholds)) {
     case 'loss':
@@ -359,7 +450,8 @@ function zoneOperator(zone: RouteZone, route: OperatorRoute): string | null {
 function verdictZones(
   route: OperatorRoute,
   guilty: RouteZone | null,
-  loss: string | null
+  loss: string | null,
+  guiltyStatus?: Severity
 ): Record<RouteZone, VerdictZone> {
   const guiltyIndex = guilty ? ZONES.indexOf(guilty) : -1
 
@@ -368,7 +460,9 @@ function verdictZones(
     if (guilty === 'home' && zone !== 'home') {
       return { status: 'unmeasured', note: m.verdict_zone_masked() }
     }
-    const status = segments.find(segment => segment.status && segment.status !== 'ok')?.status
+    const status =
+      segments.find(segment => segment.status && segment.status !== 'ok')?.status ??
+      (zone === guilty ? guiltyStatus : undefined)
     if (status) {
       return {
         status,
@@ -387,7 +481,7 @@ function verdictZones(
     if (segments.every(segment => segment.firstHop > route.lastRespondingHop)) {
       return { status: 'unmeasured', note: severityLabel('unmeasured') }
     }
-    if (guiltyIndex >= 0 && index > guiltyIndex) {
+    if (loss && guiltyIndex >= 0 && index > guiltyIndex) {
       return { status: null, note: m.verdict_zone_carries() }
     }
     return { status: 'ok', note: severityLabel('ok') }
@@ -440,11 +534,56 @@ const onsetSentences: Record<RouteZone, (params: { hop: string }) => string> = {
   service: m.verdict_onset_service,
 }
 
-const adviceSentences: Record<RouteZone, () => string> = {
-  home: m.verdict_advice_home,
-  isp: m.verdict_advice_isp,
-  transit: m.verdict_advice_transit,
-  service: m.verdict_advice_service,
+export function faultAdvice(zone: FaultZone | null): string | null {
+  switch (zone) {
+    case 'home':
+      return m.verdict_advice_home()
+    case 'isp':
+    case 'not_home':
+      return m.verdict_advice_isp()
+    case 'transit':
+    case 'after_isp':
+      return m.verdict_advice_transit()
+    case 'service':
+      return m.verdict_advice_service()
+    default:
+      return null
+  }
+}
+
+function isLossCause(
+  flow: MeasuredFlow,
+  trace: PingMeasure,
+  thresholds?: SeverityThresholds | null
+): boolean {
+  const loss = ratedLoss(flow)
+  if (loss <= 0) return false
+  if (!thresholds) return true
+  const steps = LEVELS.map(level => thresholds[level].lossPct)
+  return thresholdLevel(loss, steps) >= latencyLevel(trace, thresholds)
+}
+
+function lossOrigin(route: OperatorRoute | null | undefined): {
+  zone: RouteZone | null
+  where: string | null
+} {
+  const onset = route?.segments.find(segment => segment.status && segment.status !== 'ok')
+  if (!onset) return { zone: null, where: null }
+  const operator = segmentName(onset)
+  if (onset.zone === 'home') return { zone: 'home', where: m.verdict_where_home() }
+  return { zone: onset.zone, where: operator ? m.verdict_where_operator({ operator }) : null }
+}
+
+function largestShare(route: OperatorRoute | null | undefined): string | null {
+  const largest = route?.segments.reduce<OperatorRoute['segments'][number] | null>(
+    (best, segment) => (!best || segment.addedMs > best.addedMs ? segment : best),
+    null
+  )
+  if (!largest) return null
+  return m.verdict_ping_largest({
+    operator: segmentName(largest) ?? zoneLabel(largest.zone),
+    ms: formatRouteMs(largest.addedMs),
+  })
 }
 
 function mostTraced(matches: SessionMatch[]): SessionMatch {
@@ -456,6 +595,28 @@ function mostTraced(matches: SessionMatch[]): SessionMatch {
   return matches.reduce((best, match) =>
     counts.get(key(match))! > counts.get(key(best))! ? match : best
   )
+}
+
+function routeZone(zone: FaultZone | null): RouteZone | null {
+  return ZONES.find(item => item === zone) ?? null
+}
+
+function incidentTitle(incident: MatchIncident, when: string): string {
+  if (incident.cause === 'loss' && incident.lossPct != null) {
+    const loss = formatLoss(incident.lossPct)
+    const where = incidentWhere(incident)
+    return where
+      ? m.verdict_title_loss({ loss, where, during: when })
+      : m.verdict_title_loss_plain({ loss, during: when })
+  }
+  if (incident.cause === 'jitter' && incident.jitterMs != null) {
+    return m.verdict_title_jitter({ jitter: formatMs(incident.jitterMs), during: when })
+  }
+  if (incident.pingMs == null) return severityLabel(incident.status)
+  return m.verdict_title_ping({
+    ping: formatRouteMs(incident.pingMs, incident.atLeast),
+    during: when,
+  })
 }
 
 export function sessionVerdict(
@@ -517,29 +678,31 @@ export function sessionVerdict(
   const reference = affected[0]
   const trace = matchMeasure(reference)!
   const route = traceOf(reference, traceroutes)?.route
-  const lossPct = trace.lossPct ?? 0
-  const lossCause = thresholds
-    ? lossPct > 0 &&
-      thresholdLevel(lossPct, [
-        thresholds.watch.lossPct,
-        thresholds.degraded.lossPct,
-        thresholds.critical.lossPct,
-      ]) >= latencyLevel(trace, thresholds)
-    : lossPct > 0
+  const incident = ratingIncident(reference)
+  if (incident) {
+    const zone = routeZone(incident.zone)
+    const loss = incident.cause === 'loss' ? formatLoss(incident.lossPct) : null
+    return {
+      status: reference.status,
+      title: incidentTitle(incident, during(affected)),
+      sentences: present([
+        `${incidentReason(reference, incident)}.`,
+        loss ? faultAdvice(zone) : null,
+        unmeasured,
+      ]),
+      scope,
+      zone,
+      zones: route ? verdictZones(route, zone, loss, incident.status) : null,
+      reference,
+    }
+  }
+
   const status = reference.status
   const when = during(affected)
 
-  if (lossCause) {
-    const loss = formatLoss(lossPct)
-    const onset = route?.segments.find(segment => segment.status && segment.status !== 'ok')
-    const zone = onset?.zone ?? null
-    const name = onset ? segmentName(onset) : null
-    const where =
-      zone === 'home'
-        ? m.verdict_where_home()
-        : name
-          ? m.verdict_where_operator({ operator: name })
-          : null
+  if (isLossCause(reference, trace, thresholds)) {
+    const loss = formatLoss(ratedLoss(reference))
+    const { zone, where } = lossOrigin(route)
     return {
       status,
       title: where
@@ -547,7 +710,7 @@ export function sessionVerdict(
         : m.verdict_title_loss_plain({ loss, during: when }),
       sentences: present([
         zone && route ? onsetSentences[zone]({ hop: String(route.lastRespondingHop) }) : null,
-        zone ? adviceSentences[zone]() : null,
+        faultAdvice(zone),
         unmeasured,
       ]),
       scope,
@@ -557,26 +720,122 @@ export function sessionVerdict(
     }
   }
 
-  const largest = route?.segments.reduce<OperatorRoute['segments'][number] | null>(
-    (best, segment) => (!best || segment.addedMs > best.addedMs ? segment : best),
-    null
-  )
   return {
     status,
     title: m.verdict_title_ping({ ping: formatFlowPing(trace), during: when }),
-    sentences: present([
-      largest
-        ? m.verdict_ping_largest({
-            operator: segmentName(largest) ?? zoneLabel(largest.zone),
-            ms: formatRouteMs(largest.addedMs),
-          })
-        : null,
-      silentSentence(reference, route),
-      unmeasured,
-    ]),
+    sentences: present([largestShare(route), silentSentence(reference, route), unmeasured]),
     scope,
     zone: null,
     zones: route ? verdictZones(route, null, null) : null,
     reference,
+  }
+}
+
+export type MatchVerdict = Pick<
+  SessionVerdict,
+  'status' | 'title' | 'sentences' | 'zone' | 'zones'
+> & { advice: string | null }
+
+function measuredTitle(match: SessionMatch, measure: PingMeasure): string {
+  const ping = formatFlowPing(measure)
+  const upTo = match.game
+    ? m.recap_title_game({ ping })
+    : measure.atDestination || measure.measuredHop == null
+      ? m.recap_title_server({ ping })
+      : m.recap_title_floor({ ping, hop: String(measure.measuredHop) })
+  const loss =
+    measure.lossPct == null
+      ? null
+      : measure.lossPct > 0
+        ? m.recap_title_loss({ loss: formatLoss(measure.lossPct) })
+        : m.match_verdict_no_loss()
+  const incidents = match.liveLossPct == null ? null : m.recap_title_no_incident()
+  return present([upTo, loss, incidents]).join(', ')
+}
+
+function incidentPlace(match: SessionMatch, incident: MatchIncident): string {
+  const place = incident.cause === 'loss' ? null : incidentWhere(incident)
+  const start = Date.parse(incident.startedAt) - Date.parse(match.startedAt)
+  const params = {
+    where: place ? `, ${place}` : '',
+    offset: formatDuration(Math.max(0, Math.round(start / 1000))),
+  }
+  return match.incidents.length === 1
+    ? m.match_verdict_incident_only(params)
+    : m.match_verdict_incident_worst({ ...params, count: String(match.incidents.length) })
+}
+
+export function matchVerdict(
+  match: SessionMatch,
+  traceroutes: TracerouteWithHops[],
+  thresholds?: SeverityThresholds | null,
+  ongoing = false
+): MatchVerdict {
+  const { status } = match
+  const nowhere = { zone: null, zones: null, advice: null }
+  const measure = matchMeasure(match)
+  const route = traceOf(match, traceroutes)?.route
+  const incident = ratingIncident(match)
+
+  if (incident) {
+    const zone = routeZone(incident.zone)
+    const loss = incident.cause === 'loss' ? formatLoss(incident.lossPct) : null
+    return {
+      status,
+      title: incidentTitle(
+        incident,
+        m.verdict_during_secs({ duration: incidentDuration(match, incident) })
+      ),
+      sentences: present([
+        incidentPlace(match, incident),
+        incidentWhere(incident) ? null : m.match_verdict_unlocated(),
+      ]),
+      advice: faultAdvice(incident.zone),
+      zone,
+      zones: zone && route ? verdictZones(route, zone, loss, incident.status) : null,
+    }
+  }
+
+  if (status === 'unmeasured' || measure?.pingMs == null) {
+    return {
+      ...nowhere,
+      status: 'unmeasured',
+      title: unmeasuredTitle([match], ongoing),
+      sentences: [ongoing ? m.verdict_pending_body() : m.verdict_unmeasured_body()],
+    }
+  }
+
+  const usual = formatUsualPing(measure)
+
+  if (status === 'ok') {
+    return {
+      ...nowhere,
+      status,
+      title: measuredTitle(match, measure),
+      sentences: present([usual && m.match_verdict_usual({ usual }), silentSentence(match, route)]),
+    }
+  }
+
+  if (isLossCause(match, measure, thresholds)) {
+    const loss = formatLoss(ratedLoss(match))
+    const { zone, where } = lossOrigin(route)
+    return {
+      status,
+      title: m.match_verdict_loss({ loss, where: where ? ` ${where}` : '' }),
+      sentences: present([
+        zone && route ? onsetSentences[zone]({ hop: String(route.lastRespondingHop) }) : null,
+      ]),
+      advice: faultAdvice(zone),
+      zone,
+      zones: zone && route ? verdictZones(route, zone, loss) : null,
+    }
+  }
+
+  const ping = formatFlowPing(measure)
+  return {
+    ...nowhere,
+    status,
+    title: usual ? m.home_incident_ping_usual({ ping, usual }) : m.home_incident_ping({ ping }),
+    sentences: present([largestShare(route), silentSentence(match, route)]),
   }
 }

@@ -92,6 +92,7 @@ export type SessionDetail = {
   ipPeriods: IpPeriod[]
   ipSummaries: IpPeriodSummary[]
   traceroutes: TracerouteWithHops[]
+  canRetryTraces: boolean
 }
 
 export type DbHop = {
@@ -194,6 +195,8 @@ export type MeasuredFlow = {
   regionPings: RegionPings | null
   access: AccessMeasure | null
   regionEstimate: RegionEstimate | null
+  liveLossPct: number | null
+  incidents: MatchIncident[]
   status: Severity
 }
 
@@ -749,9 +752,10 @@ export type ServerIncident = {
   status: Severity
   cause: IncidentCause
   basis: PingBasis
-  pingMs: number
+  pingMs: number | null
   usual: UsualPing
   lossPct: number
+  jitterMs: number | null
 }
 
 export type ServerSummaryItem = {
@@ -802,6 +806,7 @@ export type WeekHourGame = {
 
 export type WeekHourGrid = {
   since: string
+  slotHours: number
   usualMinSamples: number
   games: WeekHourGame[]
 }

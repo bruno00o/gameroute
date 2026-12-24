@@ -4,7 +4,7 @@ import { RiLoopLeftLine } from '@remixicon/react'
 import * as m from '@/paraglide/messages'
 import type { SessionDetail, SessionMatch, SeverityThresholds } from '@/types/backend'
 import { computeDurationSecs, formatDuration } from '@/lib/format'
-import { flowServerName, sessionSpan, sessionVerdict, traceOf } from '@/lib/matches'
+import { flowServerName, measuresNote, sessionSpan, sessionVerdict, traceOf } from '@/lib/matches'
 import { directPeering } from '@/lib/route'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/empty-state'
@@ -154,11 +154,7 @@ function SessionScreen({
         )}
 
         {matches.length > 0 ? (
-          <Panel
-            label={m.session_matches()}
-            flush
-            footer={detailed ? m.matches_note() : m.matches_note_simple()}
-          >
+          <Panel label={m.session_matches()} flush footer={measuresNote(matches, detailed)}>
             <MatchTable
               matches={matches}
               traceroutes={detail.traceroutes}

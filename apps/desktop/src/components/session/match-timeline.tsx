@@ -66,7 +66,10 @@ function Latency({ cells }: { cells: TimelineCell[] }) {
     CHART_HEIGHT - CHART_PADDING - (ping / top) * (CHART_HEIGHT - CHART_PADDING * 2)
 
   return (
-    <div data-slot="match-timeline-latency" className="relative">
+    <div data-slot="match-timeline-latency" className="flex flex-col">
+      <span className="text-label text-ink-subtle self-end font-mono tabular-nums">
+        {m.recap_timeline_max({ value: formatRouteMs(max) })}
+      </span>
       <svg
         aria-hidden="true"
         viewBox={`0 0 ${cells.length * CELL_WIDTH} ${CHART_HEIGHT}`}
@@ -94,9 +97,6 @@ function Latency({ cells }: { cells: TimelineCell[] }) {
           />
         ))}
       </svg>
-      <span className="text-label text-ink-subtle absolute top-0 right-0 font-mono tabular-nums">
-        {m.recap_timeline_max({ value: formatRouteMs(max) })}
-      </span>
     </div>
   )
 }

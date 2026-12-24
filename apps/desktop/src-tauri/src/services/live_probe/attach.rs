@@ -125,6 +125,8 @@ mod tests {
                 region_pings: None,
                 access: None,
                 region_estimate: None,
+                live_loss_pct: None,
+                incidents: Vec::new(),
                 status: Severity::Unmeasured,
             },
         }

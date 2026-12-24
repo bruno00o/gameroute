@@ -29,7 +29,7 @@ import { EmptyState } from '@/components/empty-state'
 import { GameSelect } from '@/components/game-select'
 import { LoadError } from '@/components/load-error'
 import { Panel } from '@/components/panel'
-import { ServerTable } from '@/components/home/server-table'
+import { ServerTable, ServerTableNote } from '@/components/home/server-table'
 import { OperatorContributions } from '@/components/route/operator-contributions'
 import { RouteChanges } from '@/components/route/route-changes'
 import { RouteStrip } from '@/components/route/route-strip'
@@ -232,13 +232,9 @@ function RoutePage() {
               flush
               footer={
                 summaryQuery.data &&
-                servers.length > 0 &&
-                m.home_servers_note({
-                  days: String(ROUTE_DAYS),
-                  recent: String(summaryQuery.data.recentDays),
-                  max: String(summaryQuery.data.usualMaxSamples),
-                  min: String(summaryQuery.data.usualMinSamples),
-                })
+                servers.length > 0 && (
+                  <ServerTableNote days={ROUTE_DAYS} recentDays={summaryQuery.data.recentDays} />
+                )
               }
             >
               <ServerTable

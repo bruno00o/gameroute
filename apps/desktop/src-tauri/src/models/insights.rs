@@ -85,7 +85,7 @@ pub struct UsualPing {
     pub sample_count: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IncidentCause {
     Latency,
@@ -113,9 +113,10 @@ pub struct ServerIncident {
     pub status: Severity,
     pub cause: IncidentCause,
     pub basis: PingBasis,
-    pub ping_ms: f64,
+    pub ping_ms: Option<f64>,
     pub usual: UsualPing,
     pub loss_pct: f64,
+    pub jitter_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -176,6 +177,7 @@ pub struct WeekHourGame {
 #[serde(rename_all = "camelCase")]
 pub struct WeekHourGrid {
     pub since: String,
+    pub slot_hours: u8,
     pub usual_min_samples: u32,
     pub games: Vec<WeekHourGame>,
 }

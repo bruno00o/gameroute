@@ -12,9 +12,10 @@ import {
   formatGapCompact,
   gridFacts,
   hourLabel,
-  hours,
   indexCells,
   neutralStep,
+  slotLabel,
+  slotStarts,
   weekdayName,
   weekdays,
   type CellTint,
@@ -116,10 +117,12 @@ function Legend({ game, thresholds }: LegendProps) {
 
 type WeekHourGridProps = {
   game: WeekHourGame
+  slotHours: number
   thresholds: SeverityThresholds
 }
 
-function WeekHourGridView({ game, thresholds }: WeekHourGridProps) {
+function WeekHourGridView({ game, slotHours, thresholds }: WeekHourGridProps) {
+  const slots = slotStarts(slotHours)
   const cells = indexCells(game)
   const watchMs = thresholds.watch.overBaselineMs
 
@@ -128,20 +131,20 @@ function WeekHourGridView({ game, thresholds }: WeekHourGridProps) {
       <div className="overflow-x-auto">
         <table
           data-slot="week-hour-grid"
-          className="w-full min-w-[840px] table-fixed border-separate border-spacing-0.5"
+          className="w-full min-w-[480px] table-fixed border-separate border-spacing-0.5"
         >
           <caption className="sr-only">{m.history_caption()}</caption>
           <thead>
             <tr>
               <td className="w-11" />
-              {hours().map(hour => (
+              {slots.map(hour => (
                 <th
                   key={hour}
                   scope="col"
                   className="text-ink-subtle text-data-sm overflow-hidden text-left font-mono font-normal"
                 >
-                  <span className="sr-only">{hourLabel(hour)}</span>
-                  {hour % 3 === 0 && <span aria-hidden="true">{hourLabel(hour)}</span>}
+                  <span className="sr-only">{slotLabel(hour, slotHours)}</span>
+                  <span aria-hidden="true">{hourLabel(hour)}</span>
                 </th>
               ))}
             </tr>
@@ -155,10 +158,10 @@ function WeekHourGridView({ game, thresholds }: WeekHourGridProps) {
                 >
                   {weekdayName(weekday, 'short')}
                 </th>
-                {hours().map(hour => {
+                {slots.map(hour => {
                   const cell = cells.get(cellKey(weekday, hour))
                   const tint = cellTint(cell, watchMs)
-                  const description = cellDescription(weekday, hour, cell)
+                  const description = cellDescription(weekday, hour, slotHours, cell)
                   const { className, style } = appearance(tint)
                   return (
                     <td

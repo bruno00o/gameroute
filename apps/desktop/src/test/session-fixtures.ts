@@ -158,6 +158,8 @@ export function teamVoice(): MeasuredFlow {
     regionPings: null,
     access: null,
     regionEstimate: null,
+    liveLossPct: null,
+    incidents: [],
     status: 'ok',
   }
 }
@@ -181,6 +183,8 @@ export function sessionMatches(): SessionMatch[] {
       regionPings: null,
       access: null,
       regionEstimate: null,
+      liveLossPct: null,
+      incidents: [],
       status: 'ok',
       voice: teamVoice(),
     },
@@ -200,6 +204,8 @@ export function sessionMatches(): SessionMatch[] {
       regionPings: null,
       access: null,
       regionEstimate: null,
+      liveLossPct: null,
+      incidents: [],
       status: 'ok',
       voice: null,
     },
@@ -219,6 +225,8 @@ export function sessionMatches(): SessionMatch[] {
       regionPings: null,
       access: null,
       regionEstimate: null,
+      liveLossPct: null,
+      incidents: [],
       status: 'unmeasured',
       voice: null,
     },
@@ -265,6 +273,7 @@ export function sessionDetail(overrides: Partial<SessionDetail> = {}): SessionDe
       trace(11, RIOT, at(15, 45, 41), riotRoute()),
       trace(12, TEAM_VOICE, at(15, 47), null),
     ],
+    canRetryTraces: false,
     ...overrides,
   }
 }

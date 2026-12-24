@@ -18,6 +18,7 @@ import {
   shareReport,
   writeExportPdf,
 } from '@/lib/tauri'
+import { features } from '@/lib/features'
 import { measure, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
 import { Route } from './reports'
 
@@ -119,6 +120,14 @@ describe('Reports', () => {
     expect(screen.queryByRole('checkbox', { name: /match 1/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /match 3/ })).not.toBeInTheDocument()
     expect(screen.getByText('Matches selected: 1')).toBeInTheDocument()
+  })
+
+  it('asks which matches first, then who the report is for', async () => {
+    renderPage()
+
+    await screen.findByRole('checkbox', { name: /match 2/ })
+    const questions = screen.getAllByRole('heading', { level: 2 }).map(title => title.textContent)
+    expect(questions.slice(0, 3)).toEqual(['Which matches?', 'Who is it for?', 'Content'])
   })
 
   it('adds the matches without problem on request, with one ticked to compare', async () => {
@@ -291,7 +300,27 @@ describe('Reports', () => {
   })
 })
 
+describe('Reports, while the online service is closed', () => {
+  it('offers no online link and reads no shared report', async () => {
+    renderPage()
+    await waitFor(() => expect(preview()).toHaveTextContent('Hops:'))
+
+    expect(screen.queryByRole('button', { name: 'Share online' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Online link')).not.toBeInTheDocument()
+    expect(listSharedReports).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Copy the text' })).toBeEnabled()
+  })
+})
+
 describe('Reports, sharing online', () => {
+  beforeEach(() => {
+    features.onlineSharing = true
+  })
+
+  afterEach(() => {
+    features.onlineSharing = false
+  })
+
   const link = {
     id: 'k3J9x',
     url: 'https://gameroute.test/r/k3J9x',

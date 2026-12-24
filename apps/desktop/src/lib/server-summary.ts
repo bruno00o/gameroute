@@ -7,7 +7,7 @@ import type {
   ServerSummaryItem,
   Severity,
 } from '@/types/backend'
-import { formatClock, formatDay } from '@/lib/format'
+import { formatClock, formatDay, formatMs } from '@/lib/format'
 import { formatLoss, isRiot, severityRank } from '@/lib/matches'
 import { shortOperatorName } from '@/lib/operators'
 import { formatRouteMs } from '@/lib/route'
@@ -42,7 +42,12 @@ export function formatServerUsual(server: ServerSummaryItem): string | null {
 }
 
 export function incidentCause(incident: ServerIncident): string {
-  if (incident.cause === 'loss') return m.home_incident_loss({ loss: formatLoss(incident.lossPct) })
+  if (incident.cause === 'jitter' && incident.jitterMs != null) {
+    return m.home_incident_jitter({ jitter: formatMs(incident.jitterMs) })
+  }
+  if (incident.cause === 'loss' || incident.pingMs == null) {
+    return m.home_incident_loss({ loss: formatLoss(incident.lossPct) })
+  }
   const atLeast = !incident.basis.atDestination
   const ping = formatRouteMs(incident.pingMs, atLeast)
   return incident.usual.medianMs == null

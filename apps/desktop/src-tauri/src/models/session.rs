@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+use crate::config::{TRACERT_PROBES_PER_HOP, TRACE_SERVICE_PROBES_PER_HOP};
+
 use super::hop::ProbedHop;
 use super::insights::UsualPing;
 use super::live_probe::{AccessMeasure, RegionEstimate};
 use super::ip_period::{IpPeriod, IpPeriodSummary};
+use super::live_status::MatchIncident;
 use super::severity::Severity;
 use super::traceroute_record::TracerouteWithHops;
 
@@ -85,6 +88,7 @@ pub struct SessionDetail {
     pub ip_periods: Vec<IpPeriod>,
     pub ip_summaries: Vec<IpPeriodSummary>,
     pub traceroutes: Vec<TracerouteWithHops>,
+    pub can_retry_traces: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -154,6 +158,8 @@ pub struct MeasuredFlow {
     pub region_pings: Option<RegionPings>,
     pub access: Option<AccessMeasure>,
     pub region_estimate: Option<RegionEstimate>,
+    pub live_loss_pct: Option<f64>,
+    pub incidents: Vec<MatchIncident>,
     pub status: Severity,
 }
 
@@ -177,7 +183,17 @@ impl MeasuredFlow {
         self.game
             .as_ref()
             .and_then(|game| game.loss_pct)
+            .or(self.live_loss_pct)
             .or_else(|| self.trace.as_ref()?.loss_pct)
+    }
+
+    pub fn rated_loss_pct(&self) -> f64 {
+        let game = self.game.as_ref().and_then(|game| game.loss_pct);
+        match (game, self.live_loss_pct) {
+            (Some(loss), _) => loss,
+            (None, Some(_)) => 0.0,
+            (None, None) => self.loss_pct().unwrap_or(0.0),
+        }
     }
 }
 
@@ -220,6 +236,14 @@ impl ProbedHop for DbHop {
 
     fn loss_pct(&self) -> f64 {
         self.packet_loss.unwrap_or(0.0)
+    }
+
+    fn lost_probes(&self) -> u32 {
+        let sent = match self.source.as_deref() {
+            None | Some("ICMP") => TRACERT_PROBES_PER_HOP,
+            Some(_) => TRACE_SERVICE_PROBES_PER_HOP,
+        };
+        (self.loss_pct() * f64::from(sent) / 100.0).round() as u32
     }
 
     fn rtt_avg(&self) -> Option<f64> {
@@ -412,6 +436,8 @@ mod tests {
             }),
             access: None,
             region_estimate: None,
+            live_loss_pct: None,
+            incidents: Vec::new(),
             status: Severity::Ok,
         };
         let item = SessionMatch {

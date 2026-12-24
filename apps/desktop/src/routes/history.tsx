@@ -19,7 +19,7 @@ import { EmptyState } from '@/components/empty-state'
 import { GameSelect } from '@/components/game-select'
 import { LoadError } from '@/components/load-error'
 import { Panel } from '@/components/panel'
-import { ServerTable } from '@/components/home/server-table'
+import { ServerTable, ServerTableNote } from '@/components/home/server-table'
 import { WeekHourGridView } from '@/components/history/week-hour-grid'
 import { SessionHeader } from '@/components/session/session-screen'
 
@@ -138,13 +138,10 @@ function HistoryPage() {
           </Panel>
         ) : (
           <>
-            <Panel
-              label={m.history_label()}
-              title={gridTitle(current, thresholds, grid.usualMinSamples)}
-            >
-              <WeekHourGridView game={current} thresholds={thresholds} />
+            <Panel label={m.history_label()} title={gridTitle(current, thresholds, grid)}>
+              <WeekHourGridView game={current} slotHours={grid.slotHours} thresholds={thresholds} />
               <div className="text-label text-muted-foreground mt-4 flex max-w-[80ch] flex-col gap-1 font-normal">
-                <p>{m.history_note()}</p>
+                <p>{m.history_note({ hours: String(grid.slotHours) })}</p>
                 {facts.hasAtLeast && <p>{m.history_note_at_least()}</p>}
                 {facts.hasGame && <p>{m.history_note_game()}</p>}
                 {facts.hasUnknown && (
@@ -158,13 +155,9 @@ function HistoryPage() {
               flush
               footer={
                 summaryQuery.data &&
-                servers.length > 0 &&
-                m.home_servers_note({
-                  days: String(days),
-                  recent: String(summaryQuery.data.recentDays),
-                  max: String(summaryQuery.data.usualMaxSamples),
-                  min: String(summaryQuery.data.usualMinSamples),
-                })
+                servers.length > 0 && (
+                  <ServerTableNote days={days} recentDays={summaryQuery.data.recentDays} />
+                )
               }
             >
               <ServerTable

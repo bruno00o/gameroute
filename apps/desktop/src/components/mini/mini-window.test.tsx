@@ -105,6 +105,7 @@ describe('Mini window', () => {
     expect(screen.getByText('VALORANT, Paris')).toBeInTheDocument()
     expect(value()?.textContent).toBe('≥\u00a018')
     expect(screen.getByRole('status')).toHaveTextContent('In match, 18:42')
+    expect(screen.getByText('In match,')).toHaveClass('sr-only')
     expect(document.querySelector('[data-slot=status-pill]')).toHaveTextContent('Good')
     expect(document.querySelector('[data-slot=mini-facts]')?.textContent).toBe(
       'jitter 1.2\u00a0ms, loss 0.0%, measured up to hop 8'

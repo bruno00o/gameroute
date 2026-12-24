@@ -155,6 +155,21 @@ function ServerTable({
   )
 }
 
+function ServerTableNote({ days, recentDays }: { days: number; recentDays: number }) {
+  return (
+    <>
+      <span>{m.home_servers_note({ days: String(days), recent: String(recentDays) })}</span>
+      <Link
+        to="/help"
+        hash="server-quality"
+        className="text-foreground decoration-line-strong hover:decoration-foreground shrink-0 underline underline-offset-4"
+      >
+        {m.home_servers_note_more()}
+      </Link>
+    </>
+  )
+}
+
 function IncidentCell({ incident }: { incident: ServerIncident }) {
   const number = String(incident.matchNumber)
 
@@ -177,4 +192,4 @@ function IncidentCell({ incident }: { incident: ServerIncident }) {
   )
 }
 
-export { ServerTable, type ServerTableProps }
+export { ServerTable, ServerTableNote, type ServerTableProps }

@@ -75,5 +75,5 @@ export function matchEndMessage(
     : worst.operator
       ? m.match_end_fact_at({ cause, operator: worst.operator, ...times })
       : m.match_end_fact({ cause, ...times })
-  return { title, description: m.match_end_body({ fact }).trim() }
+  return { title, description: fact }
 }

@@ -18,13 +18,16 @@ import {
   flowServerLabel,
   formatFlowPing,
   formatLoss,
+  incidentReason,
   matchMeasure,
+  measuresNote,
   sessionSpan,
   sessionVerdict,
   severityLabel,
   traceOf,
   traceTiming,
   traceTimingText,
+  worstIncident,
 } from '@/lib/matches'
 import { shortOperatorName } from '@/lib/operators'
 import { formatRouteMs, segmentName, zoneLabel } from '@/lib/route'
@@ -89,6 +92,8 @@ export function sessionDiagnostic(
       m.diagnostic_jitter({ value: formatMs(trace?.jitterMs) }),
       severityLabel(match.status),
     ]
+    const incident = worstIncident(match)
+    if (incident) parts.push(incidentReason(match, incident))
     if (match.voice) {
       parts.push(
         m.diagnostic_voice({
@@ -100,6 +105,6 @@ export function sessionDiagnostic(
     lines.push(parts.join(', '))
   }
 
-  lines.push('', m.matches_note())
+  lines.push('', measuresNote(matches, true))
   return lines.join('\n')
 }

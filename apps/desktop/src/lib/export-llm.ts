@@ -1,4 +1,5 @@
 import type {
+  MatchIncident,
   MeasuredFlow,
   SessionDetail,
   SessionMatch,
@@ -41,13 +42,31 @@ function flowLine(flow: MeasuredFlow): string {
     formatDuration(flow.durationSecs, EN),
     `ping ${ping}`,
   ]
-  if (trace?.lossPct != null) parts.push(`persistent loss ${trace.lossPct}%`)
+  if (flow.liveLossPct != null) {
+    parts.push(`loss during the match ${flow.liveLossPct}% (1 probe per second)`)
+  } else if (trace?.lossPct != null) {
+    parts.push(`persistent loss ${trace.lossPct}%`)
+  }
+  for (const incident of flow.incidents) parts.push(incidentText(incident))
   if (trace?.jitterMs != null) {
     parts.push(`spread of 3 probes ${formatMs(trace.jitterMs, { locale: EN })}`)
   }
   if (trace) parts.push(`trace started ${formatIsoShort(trace.startedAt)}`)
   parts.push(`status ${flow.status}`)
   return parts.join(', ')
+}
+
+function incidentText(incident: MatchIncident): string {
+  const facts = [
+    incident.cause,
+    incident.lossPct != null ? `loss ${incident.lossPct}%` : null,
+    incident.pingMs != null ? `ping ${formatMs(incident.pingMs, { locale: EN })}` : null,
+    incident.jitterMs != null ? `jitter ${formatMs(incident.jitterMs, { locale: EN })}` : null,
+    incident.zone,
+    incident.operator,
+  ].filter(Boolean)
+  const end = incident.endedAt ? ` to ${formatIsoShort(incident.endedAt)}` : ''
+  return `${incident.status} incident from ${formatIsoShort(incident.startedAt)}${end} (${facts.join(', ')})`
 }
 
 function routeLine(route: OperatorRoute): string {
@@ -95,7 +114,7 @@ export function generateSessionExport(detail: SessionDetail, matches: SessionMat
   if (matches.length > 0) {
     lines.push('<matches>')
     lines.push(
-      'One line per match. Figures come from one traceroute per server (3 probes per hop), not from continuous measurement.'
+      'One line per match. Ping comes from one traceroute per server (3 probes per hop). Loss during the match and incidents come from continuous probing.'
     )
     for (const match of matches) {
       lines.push(

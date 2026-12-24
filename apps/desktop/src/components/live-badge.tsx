@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { useBeat } from '@/hooks/use-beat'
 import { liveStateLabel, type LiveState } from '@/lib/live-state'
 import { cn } from '@/lib/utils'
@@ -87,7 +89,7 @@ export function LiveBadge({
   className,
 }: {
   state: LiveState
-  label?: string
+  label?: ReactNode
   sample?: unknown
   className?: string
 }) {

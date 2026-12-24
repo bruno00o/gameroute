@@ -717,11 +717,15 @@ async fn the_runner_waits_for_a_match_and_signs_off_when_the_game_ends() {
     let seen: Arc<Mutex<Vec<Option<LiveState>>>> = Arc::default();
     service.begin(5, "VALORANT", Utc::now());
     let sink = seen.clone();
+    let (saved, probes_saved) = tokio::sync::oneshot::channel::<()>();
     let task = tokio::spawn(run_live_status(
         service.clone(),
         monitoring.clone(),
         5,
         "VALORANT".to_string(),
+        async move {
+            let _ = probes_saved.await;
+        },
         move |status| sink.lock().unwrap().push(status.map(|status| status.state)),
     ));
 
@@ -732,12 +736,38 @@ async fn the_runner_waits_for_a_match_and_signs_off_when_the_game_ends() {
     assert!(waiting.primary.is_none());
 
     monitoring.write().await.reset();
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert!(!seen.lock().unwrap().contains(&None));
+    saved.send(()).unwrap();
     task.await.unwrap();
     let seen = seen.lock().unwrap();
     assert!(seen.len() >= 2);
     assert_eq!(seen[0], Some(LiveState::Waiting));
     assert_eq!(seen.last(), Some(&None));
     assert!(service.snapshot().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_that_ends_late_does_not_sign_off_the_next_one() {
+    let service = Arc::new(LiveStatusService::default());
+    let monitoring = Arc::new(RwLock::new(MonitoringState::default()));
+    let signed_off: Arc<Mutex<bool>> = Arc::default();
+    service.begin(5, "VALORANT", Utc::now());
+    let sink = signed_off.clone();
+    let task = tokio::spawn(run_live_status(
+        service.clone(),
+        monitoring,
+        5,
+        "VALORANT".to_string(),
+        std::future::pending(),
+        move |status| *sink.lock().unwrap() |= status.is_none(),
+    ));
+
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    service.begin(6, "VALORANT", Utc::now());
+    task.await.unwrap();
+    assert!(!*signed_off.lock().unwrap());
+    assert_eq!(service.snapshot().unwrap().session_id, 6);
 }
 
 fn reading(point: LivePoint, hop: Option<i32>, zone: Option<RouteZone>, loss: f64) -> LiveReading {

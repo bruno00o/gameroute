@@ -1,13 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
-import {
-  getMonitoringStatus,
-  onGameDetected,
-  onGameEnded,
-  onMonitoringChanged,
-  onServerIpCaptured,
-} from '@/lib/tauri'
+import { getMonitoringStatus, onGameDetected, onGameEnded, onMonitoringChanged } from '@/lib/tauri'
 import { useMonitoringStore } from '@/stores/monitoring-store'
 
 const SESSION_POLL_INTERVAL_MS = 300
@@ -34,9 +28,7 @@ export function useMonitoringEvents() {
         useMonitoringStore.setState({
           currentGame: game,
           isMonitoring: true,
-          seenIps: new Set(),
-          serverIpCount: 0,
-          lastServer: null,
+          isManualMode: game.isManual,
         })
         // Clear any previous polling interval
         clearInterval(activePollRef.current)
@@ -67,16 +59,11 @@ export function useMonitoringEvents() {
       onGameEnded(() => {
         useMonitoringStore.setState({
           currentGame: null,
-          seenIps: new Set(),
-          serverIpCount: 0,
-          lastServer: null,
+          isManualMode: false,
           currentSessionId: null,
         })
         queryClient.invalidateQueries({ queryKey: ['sessions'] })
         queryClient.invalidateQueries({ queryKey: ['session'] })
-      }),
-      onServerIpCaptured(event => {
-        useMonitoringStore.getState().addCapturedIp(event)
       }),
       onMonitoringChanged(() => {
         getMonitoringStatus()

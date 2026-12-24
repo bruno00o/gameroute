@@ -1,3 +1,4 @@
+use crate::config::LIVE_STATUS_WINDOW_SECS;
 use crate::db::DbError;
 use crate::models::insights::{IncidentCause, PingBasis, PingSource};
 use crate::models::live_status::{FaultZone, MatchIncident};
@@ -205,7 +206,44 @@ impl MatchIncidentRepository {
         rows.into_iter().map(MatchIncident::try_from).collect()
     }
 
-    pub async fn get_closed_router_incidents(&self) -> Result<Vec<MatchIncident>, DbError> {
+    pub async fn get_confirmed(&self, session_ids: &[i64]) -> Result<Vec<MatchIncident>, DbError> {
+        let rows = sqlx::query_as::<_, IncidentRow>(
+            "SELECT id, session_id, server_ip, server_port, match_started_at, started_at, ended_at,
+                    status, cause, source, at_destination, measured_hop, measured_asn,
+                    basis_server_ip, ping_ms, usual_ms, loss_pct, jitter_ms, zone, after_hop,
+                    at_hop, asn, operator
+             FROM match_incidents i
+             WHERE session_id IN (SELECT value FROM json_each($1))
+               AND NOT (
+                   cause IS 'jitter'
+                   AND source = 'floor'
+                   AND at_destination = 0
+                   AND measured_hop IS NOT NULL
+                   AND at_hop IS measured_hop
+                   AND NOT EXISTS (
+                       SELECT 1
+                       FROM live_probe_slices l
+                       WHERE l.session_id = i.session_id
+                         AND l.source = 'region'
+                         AND l.server_ip = i.server_ip
+                         AND l.received > 0
+                         AND l.started_at >= strftime('%Y-%m-%dT%H:%M:%S', i.started_at, $2)
+                         AND (i.ended_at IS NULL OR l.started_at <= i.ended_at)
+                   )
+               )
+             ORDER BY session_id ASC, started_at ASC, id ASC",
+        )
+        .bind(serde_json::to_string(session_ids).unwrap_or_default())
+        .bind(format!("-{LIVE_STATUS_WINDOW_SECS} seconds"))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(MatchIncident::try_from).collect()
+    }
+
+    pub async fn get_closed_router_incidents(
+        &self,
+        session_id: Option<i64>,
+    ) -> Result<Vec<MatchIncident>, DbError> {
         let rows = sqlx::query_as::<_, IncidentRow>(
             "SELECT id, session_id, server_ip, server_port, match_started_at, started_at, ended_at,
                     status, cause, source, at_destination, measured_hop, measured_asn,
@@ -213,8 +251,10 @@ impl MatchIncidentRepository {
                     at_hop, asn, operator
              FROM match_incidents
              WHERE source = 'floor' AND at_destination = 0 AND ended_at IS NOT NULL
+               AND ($1 IS NULL OR session_id = $1)
              ORDER BY session_id ASC, started_at ASC, id ASC",
         )
+        .bind(session_id)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(MatchIncident::try_from).collect()
@@ -245,7 +285,9 @@ pub fn get_match_incident_repository() -> Option<Arc<MatchIncidentRepository>> {
 mod tests {
     use super::*;
     use crate::db::create_test_pool;
+    use crate::db::live_probes::{fixtures::floor_slice, LiveProbeRepository};
     use crate::db::sessions::SessionRepository;
+    use crate::models::live_probe::LiveProbeSlice;
 
     fn incident(session_id: i64) -> MatchIncident {
         MatchIncident {
@@ -302,10 +344,85 @@ mod tests {
             ..open.clone()
         };
         repo.update(&closed).await.unwrap();
-        assert_eq!(repo.get_for_session(id).await.unwrap(), vec![closed]);
+        assert_eq!(
+            repo.get_for_session(id).await.unwrap(),
+            vec![closed.clone()]
+        );
+        assert_eq!(
+            repo.get_confirmed(&[id, id + 1]).await.unwrap(),
+            vec![closed]
+        );
+        assert!(repo.get_confirmed(&[id + 1]).await.unwrap().is_empty());
 
         sessions.delete_session(id).await.unwrap();
         assert!(repo.get_for_session(id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn jitter_only_the_last_router_shows_needs_an_answer_from_the_beacon() {
+        let pool = create_test_pool().await;
+        let repo = MatchIncidentRepository::new(pool.clone());
+        let probes = LiveProbeRepository::new(pool.clone());
+        let id = SessionRepository::new(pool)
+            .insert_session("VALORANT", "2026-10-08T20:00:00Z")
+            .await
+            .unwrap();
+        let mut alone = MatchIncident {
+            cause: Some(IncidentCause::Jitter),
+            ended_at: Some("2026-10-08T20:25:34.000Z".to_string()),
+            ..incident(id)
+        };
+        let mut from_home = MatchIncident {
+            at_hop: Some(2),
+            ..alone.clone()
+        };
+        let mut unlocated = MatchIncident {
+            at_hop: None,
+            ..alone.clone()
+        };
+        let mut lossy = MatchIncident {
+            cause: Some(IncidentCause::Loss),
+            ..alone.clone()
+        };
+        let mut unexplained = MatchIncident {
+            cause: None,
+            ..alone.clone()
+        };
+        for stored in [
+            &mut alone,
+            &mut from_home,
+            &mut unlocated,
+            &mut lossy,
+            &mut unexplained,
+        ] {
+            stored.id = repo.insert(stored).await.unwrap();
+        }
+        let kept = vec![from_home, unlocated, lossy, unexplained];
+        assert_eq!(repo.get_confirmed(&[id]).await.unwrap(), kept);
+
+        let beacon = |started_at: &str, received: i64| LiveProbeSlice {
+            source: PingSource::Region,
+            ..floor_slice(id, started_at, 4.0, received)
+        };
+        probes
+            .insert_slices(&[
+                beacon("2026-10-08T20:20:00.000Z", 10),
+                beacon("2026-10-08T20:25:20.000Z", 0),
+                beacon("2026-10-08T20:26:00.000Z", 10),
+                floor_slice(id, "2026-10-08T20:25:20.000Z", 38.0, 10),
+            ])
+            .await
+            .unwrap();
+        assert_eq!(repo.get_confirmed(&[id]).await.unwrap(), kept);
+
+        probes
+            .insert_slices(&[beacon("2026-10-08T20:25:10.000Z", 10)])
+            .await
+            .unwrap();
+        let confirmed = repo.get_confirmed(&[id]).await.unwrap();
+        assert_eq!(confirmed.len(), 5);
+        assert_eq!(confirmed[0], alone);
+        assert_eq!(repo.get_for_session(id).await.unwrap().len(), 5);
     }
 
     #[tokio::test]
@@ -332,10 +449,17 @@ mod tests {
         server.at_least = false;
         server.id = repo.insert(&server).await.unwrap();
 
-        assert_eq!(
-            repo.get_closed_router_incidents().await.unwrap(),
-            vec![closed.clone()]
-        );
+        for session in [None, Some(id)] {
+            assert_eq!(
+                repo.get_closed_router_incidents(session).await.unwrap(),
+                vec![closed.clone()]
+            );
+        }
+        assert!(repo
+            .get_closed_router_incidents(Some(id + 1))
+            .await
+            .unwrap()
+            .is_empty());
         repo.delete(closed.id).await.unwrap();
         assert_eq!(repo.get_for_session(id).await.unwrap(), vec![open, server]);
     }

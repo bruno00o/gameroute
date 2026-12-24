@@ -5,6 +5,7 @@ import { RiArrowDownSLine, RiCloseLine, RiSearchLine } from '@remixicon/react'
 import * as m from '@/paraglide/messages'
 import { formatMs } from '@/lib/format'
 import { EXAMPLE_ROUTE } from '@/lib/example-route'
+import { features } from '@/lib/features'
 import { formatRouteMs, zoneLabel } from '@/lib/route'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -66,6 +67,11 @@ function glossary(): GlossaryEntry[] {
         why: m.match_why_label(),
       }),
     },
+    {
+      id: 'server-quality',
+      term: m.help_term_server_quality(),
+      definition: m.help_term_server_quality_desc(),
+    },
     { id: 'unmeasured', term: m.status_unmeasured(), definition: m.help_term_unmeasured_desc() },
     { id: 'session', term: m.help_term_session(), definition: m.help_term_session_desc() },
     { id: 'match', term: m.help_term_match(), definition: m.help_term_match_desc() },
@@ -110,7 +116,13 @@ function questions(): Question[] {
       question: m.help_faq_update_q(),
       answer: m.help_faq_update_a({ settings: m.nav_settings() }),
     },
-    { id: 'data', question: m.help_faq_data_q(), answer: m.help_faq_data_a() },
+    {
+      id: 'data',
+      question: m.help_faq_data_q(),
+      answer: features.onlineSharing
+        ? `${m.help_faq_data_a()} ${m.help_faq_data_share()}`
+        : m.help_faq_data_a(),
+    },
   ]
 }
 
@@ -165,7 +177,7 @@ function HelpPage() {
           <HelpSection title={m.help_glossary_title()}>
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-6">
               {entries.map(entry => (
-                <div key={entry.id} className="flex flex-col gap-0.5 border-b py-2.5">
+                <div key={entry.id} id={entry.id} className="flex flex-col gap-0.5 border-b py-2.5">
                   <dt
                     className={cn(
                       'text-ui text-foreground font-semibold',

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
@@ -29,6 +30,7 @@ import {
   onLiveProbeSample,
   onLiveStatus,
   restartCaptureService,
+  showMiniWindow,
 } from '@/lib/tauri'
 import { useLiveSamples } from '@/hooks/use-live-samples'
 import { useLiveStore } from '@/stores/live-store'
@@ -62,6 +64,7 @@ vi.mock('@/lib/tauri', () => ({
   onLiveProbeSample: vi.fn(),
   onLiveStatus: vi.fn(),
   restartCaptureService: vi.fn(),
+  showMiniWindow: vi.fn(),
   resolveAsn: vi.fn(() => Promise.resolve([])),
 }))
 
@@ -100,6 +103,7 @@ function sessionDetail(): SessionDetail {
     endedAt: null,
     ipPeriods: [],
     ipSummaries: [],
+    canRetryTraces: false,
     traceroutes: [trace(11, SERVER, MATCH_START, riotRoute())],
   }
 }
@@ -173,6 +177,33 @@ describe('Live screen', () => {
     renderLive()
 
     expect(await screen.findByText('No game is being monitored')).toBeInTheDocument()
+  })
+
+  it('opens the mini window from every state of the screen, only when asked', async () => {
+    vi.mocked(showMiniWindow).mockResolvedValue({
+      open: true,
+      collapsed: false,
+      alwaysOnTop: false,
+    })
+    const open = async () =>
+      userEvent.click(await screen.findByRole('button', { name: 'Mini window' }))
+    renderLive()
+
+    await screen.findByText('No game is being monitored')
+    expect(showMiniWindow).not.toHaveBeenCalled()
+    await open()
+    expect(showMiniWindow).toHaveBeenCalledTimes(1)
+
+    act(() => monitor())
+    emit(waitingStatus())
+    await screen.findByRole('heading', { name: 'Waiting for the match' })
+    await open()
+    expect(showMiniWindow).toHaveBeenCalledTimes(2)
+
+    emit(liveStatus())
+    await waitFor(() => expect(document.querySelector('[data-slot=live-readout]')).not.toBeNull())
+    await open()
+    expect(showMiniWindow).toHaveBeenCalledTimes(3)
   })
 
   it('waits for the match with a compact screen once the game is detected', async () => {

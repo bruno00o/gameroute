@@ -2,6 +2,7 @@ import * as m from '@/paraglide/messages'
 import { getLocale, type Locale } from '@/paraglide/runtime'
 import type {
   DbHop,
+  MatchIncident,
   OperatorRoute,
   RouteZone,
   SessionDetail,
@@ -18,11 +19,16 @@ import {
   formatMs,
   formatPercent,
 } from '@/lib/format'
-import { flowServerName, matchMeasure, traceOf, traceTiming, usualPing } from '@/lib/matches'
+import {
+  flowServerName,
+  matchMeasure,
+  traceOf,
+  traceTiming,
+  usualPing,
+  worstIncident,
+} from '@/lib/matches'
 import { shortOperatorName } from '@/lib/operators'
 import { lastRespondingHop, segmentAt, segmentName } from '@/lib/route'
-
-export const PERSISTENT_LOSS_MIN_PCT = 10
 
 export type ReportRecipient = 'isp' | 'publisher' | 'forum'
 
@@ -48,6 +54,7 @@ type Entry = {
 
 const INDENT = '  '
 const REGION_PINGS_SHOWN = 3
+const ROUTE_ZONES: RouteZone[] = ['home', 'isp', 'transit', 'service']
 
 function mostCommon(values: (string | null)[]): string | null {
   const counts = new Map<string, number>()
@@ -245,10 +252,18 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
   const measureOf = (entry: Entry) => matchMeasure(entry.source.match)
   const measured = entries.filter(entry => measureOf(entry)?.pingMs != null)
   const unmeasured = entries.length - measured.length
-  const withLoss = measured.filter(entry => (entry.source.match.trace?.lossPct ?? 0) > 0)
+  const watched = (entry: Entry) => entry.source.match.liveLossPct != null
+  const withLoss = measured.filter(
+    entry => !watched(entry) && (entry.source.match.trace?.lossPct ?? 0) > 0
+  )
   const withGameLoss = measured.filter(entry => (entry.source.match.game?.lossPct ?? 0) > 0)
   const anyGame = entries.some(entry => entry.source.match.game != null)
-  const lossy = new Set([...withLoss, ...withGameLoss])
+  const anyLive = entries.some(watched)
+  const withIncidents = measured.filter(entry => entry.source.match.incidents.length > 0)
+  const withLossIncident = withIncidents.filter(entry =>
+    entry.source.match.incidents.some(incident => incident.cause === 'loss')
+  )
+  const lossy = new Set([...withLoss, ...withGameLoss, ...withLossIncident])
 
   const games = [...new Set(entries.map(entry => entry.source.detail.gameName))]
   const first = ordered[0].match.startedAt
@@ -281,6 +296,39 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
     ]
   }
 
+  const incidentFacts = (incident: MatchIncident, match: SessionMatch) => {
+    const place = ROUTE_ZONES.find(item => item === incident.zone)
+    const values = [
+      (incident.lossPct ?? 0) > 0
+        ? m.recap_value_loss({ value: loss(incident.lossPct!) }, tr)
+        : null,
+      incident.pingMs != null
+        ? m.recap_value_ping({ value: ms(incident.pingMs, incident.atLeast) }, tr)
+        : null,
+      incident.jitterMs != null ? m.recap_value_jitter({ value: ms(incident.jitterMs) }, tr) : null,
+      place ? zone(place) : null,
+      shortOperatorName(incident.operator),
+    ].filter(value => value != null)
+    return {
+      from: formatClock(incident.startedAt, locale),
+      to: formatClock(incident.endedAt ?? match.endedAt, locale),
+      values: values.join(', '),
+    }
+  }
+
+  for (const entry of withIncidents) {
+    const { match } = entry.source
+    const params = {
+      match: matchLabel(entry.source),
+      count: String(match.incidents.length),
+      ...incidentFacts(worstIncident(match)!, match),
+    }
+    summary.push(
+      match.incidents.length === 1
+        ? m.report_summary_incidents_one(params, tr)
+        : m.report_summary_incidents_other(params, tr)
+    )
+  }
   for (const entry of withLoss) {
     const origin = lossOrigin(entry)
     summary.push(
@@ -521,7 +569,12 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
         m.report_match_loss_game({ loss: loss(game.lossPct), lost: String(game.packetsLost) }, tr)
       )
     }
-    if (match.trace?.pingMs != null) {
+    if (match.liveLossPct != null) {
+      if (game?.lossPct == null) {
+        figures.loss = loss(match.liveLossPct)
+        lines.push(m.report_match_loss_live({ loss: figures.loss }, tr))
+      }
+    } else if (match.trace?.pingMs != null) {
       const lossPct = match.trace.lossPct ?? 0
       figures.loss ??= loss(lossPct)
       lines.push(
@@ -536,6 +589,9 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
     } else if (match.trace?.jitterMs != null) {
       figures.jitter = ms(match.trace.jitterMs)
       lines.push(m.report_match_jitter({ value: figures.jitter }, tr))
+    }
+    for (const incident of match.incidents) {
+      lines.push(m.report_match_incident(incidentFacts(incident, match), tr))
     }
     if (regionLine) lines.push(regionLine)
 
@@ -584,8 +640,9 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
   }
 
   const limits = document.limits.lines
-  if (anyGame) {
-    limits.push(m.report_limit_game({}, tr))
+  if (anyGame || anyLive) {
+    if (anyGame) limits.push(m.report_limit_game({}, tr))
+    if (anyLive) limits.push(m.report_limit_live({}, tr))
     if (entries.some(entry => entry.source.match.trace)) {
       limits.push(m.report_limit_method_route({}, tr))
     }
@@ -626,7 +683,7 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
     )
   )
   if (options.hops && hasQuietHops) limits.push(m.report_limit_silent({}, tr))
-  limits.push(m.report_limit_loss({ min: formatPercent(PERSISTENT_LOSS_MIN_PCT, { locale }) }, tr))
+  limits.push(anyLive ? m.report_limit_loss_trace({}, tr) : m.report_limit_loss({}, tr))
 
   document.context.lines.push(
     m.report_context_vantage({}, tr),

@@ -121,38 +121,44 @@ fn follow_live_samples(
     session_id: i64,
     game: &DetectedGame,
 ) {
-    if let Some(status) = live_status(&app) {
+    let probes = app.try_state::<Arc<LiveProbeService>>().map(|service| {
+        let status = live_status(&app);
         let emitter = app.clone();
-        follow_live_status(
-            status,
+        follow_live_probes(
+            service.inner().clone(),
             monitoring_state.clone(),
             session_id,
             &game.game_name,
-            move |status| {
-                if let Some(status) = status {
-                    alerts::watch(&emitter, status);
+            move |sample| {
+                if let Some(status) = &status {
+                    status.observe_probe(sample);
                 }
-                if let Err(e) = emitter.emit("live-status", status) {
-                    log::warn!("Failed to emit live-status: {}", e);
+                if let Err(e) = emitter.emit("live-probe-sample", sample) {
+                    log::warn!("Failed to emit live-probe-sample: {}", e);
                 }
             },
-        );
-    }
-    let Some(service) = app.try_state::<Arc<LiveProbeService>>() else {
+        )
+    });
+    let Some(status) = live_status(&app) else {
         return;
     };
-    let status = live_status(&app);
-    follow_live_probes(
-        service.inner().clone(),
+    let probes_saved = async move {
+        if let Some(probes) = probes {
+            let _ = probes.await;
+        }
+    };
+    follow_live_status(
+        status,
         monitoring_state,
         session_id,
         &game.game_name,
-        move |sample| {
-            if let Some(status) = &status {
-                status.observe_probe(sample);
+        probes_saved,
+        move |status| {
+            if let Some(status) = status {
+                alerts::watch(&app, status);
             }
-            if let Err(e) = app.emit("live-probe-sample", sample) {
-                log::warn!("Failed to emit live-probe-sample: {}", e);
+            if let Err(e) = app.emit("live-status", status) {
+                log::warn!("Failed to emit live-status: {}", e);
             }
         },
     );
@@ -694,30 +700,9 @@ pub async fn start_manual_monitoring(
 ) -> Result<(), CommandError> {
     log::info!("Starting manual monitoring for PID {}...", pid);
 
-    {
-        let monitoring_state = state.monitoring_state.read().await;
-        if monitoring_state.is_monitoring {
-            log::info!("Monitoring already active, stopping first to switch to manual mode");
-            drop(monitoring_state);
-
-            {
-                let mut detector_guard = state.detector.write().await;
-                if let Some(ref mut detector) = *detector_guard {
-                    detector.stop().await;
-                }
-                *detector_guard = None;
-            }
-
-            {
-                let mut monitoring_state = state.monitoring_state.write().await;
-                monitoring_state.is_monitoring = false;
-                monitoring_state.is_manual_mode = false;
-                monitoring_state.manual_pid = None;
-                monitoring_state.reset();
-            }
-
-            state.traceroute_service.reset().await;
-        }
+    if state.monitoring_state.read().await.is_monitoring {
+        log::info!("Monitoring already active, stopping first to switch to manual mode");
+        stop_monitoring(app.clone(), state.clone()).await?;
     }
 
     let process_name = platform::get_process_name(pid);
@@ -763,9 +748,6 @@ pub async fn start_manual_monitoring(
 
     let mut detector = GameDetector::new(state.monitoring_state.clone(), game_repo);
 
-    let app_handle_detected = app.clone();
-    let monitoring_state_for_detected = state.monitoring_state.clone();
-
     let on_ended = make_on_game_ended(app.clone(), state.traceroute_service.clone());
     let on_ip = make_on_ip_captured(
         app.clone(),
@@ -773,6 +755,7 @@ pub async fn start_manual_monitoring(
         state.traceroute_service.clone(),
     );
     let on_cap = make_on_capacity_reached(app.clone());
+    let app_when_stopped = app.clone();
 
     if let Some(session_repo) = get_session_repository() {
         let detected_at = game.detected_at.clone();
@@ -797,35 +780,14 @@ pub async fn start_manual_monitoring(
     detector
         .start_manual(
             pid,
-            move |game: DetectedGame| {
-                log::info!(
-                    "Emitting game-detected event for manual game: {}",
-                    game.game_name
-                );
-
-                let state_clone = monitoring_state_for_detected.clone();
-                let game_name = game.game_name.clone();
-                let detected_at = game.detected_at.clone();
-                tokio::spawn(async move {
-                    if let Some(session_repo) = get_session_repository() {
-                        if let Ok(session_id) =
-                            session_repo.insert_session(&game_name, &detected_at).await
-                        {
-                            let mut state_guard = state_clone.write().await;
-                            if state_guard.current_session_id.is_none() {
-                                state_guard.current_session_id = Some(session_id);
-                            }
-                        }
-                    }
-                });
-
-                if let Err(e) = app_handle_detected.emit("game-detected", game) {
-                    log::warn!("Failed to emit game-detected: {}", e);
-                }
-            },
             on_ended,
             on_ip,
             on_cap,
+            move || {
+                if let Err(e) = app_when_stopped.emit("monitoring-changed", ()) {
+                    log::warn!("Failed to emit monitoring-changed: {}", e);
+                }
+            },
         )
         .await;
 

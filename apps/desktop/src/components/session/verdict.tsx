@@ -28,6 +28,7 @@ type VerdictProps = {
   zone?: RouteZone | null
   zones?: Record<RouteZone, VerdictZone> | null
   zonesNote?: ReactNode
+  advice?: ReactNode
   action?: ReactNode
   children?: ReactNode
   className?: string
@@ -40,6 +41,7 @@ function Verdict({
   zone,
   zones,
   zonesNote,
+  advice,
   action,
   children,
   className,
@@ -66,6 +68,12 @@ function Verdict({
           <span>{title}</span>
         </h2>
         {children && <p className="text-body text-muted-foreground max-w-[62ch]">{children}</p>}
+        {advice && (
+          <div data-slot="verdict-advice" className="mt-2 flex flex-col gap-0.5">
+            <h3 className="text-label text-muted-foreground">{m.live_advice_label()}</h3>
+            <p className="text-body text-foreground max-w-[62ch]">{advice}</p>
+          </div>
+        )}
         {action && <div className="mt-2">{action}</div>}
       </div>
       {zones && (

@@ -62,6 +62,7 @@ export const Route = createFileRoute('/games')({
 })
 
 const PAGE_SIZE = 20
+const GAME_PAGES_KEY = ['games', 'pages']
 const SEARCH_DELAY_MS = 300
 
 type GamesQueryData = { items: GameListItem[]; count: number }
@@ -76,7 +77,7 @@ function GamesPage() {
   const isSearching = query.length > 0
 
   const { data, isLoading, isError, isFetching, refetch } = useQuery({
-    queryKey: ['games', page, query],
+    queryKey: [...GAME_PAGES_KEY, page, query],
     queryFn: async (): Promise<GamesQueryData> => {
       const [items, count] = await Promise.all([
         query
@@ -136,11 +137,13 @@ function GamesPage() {
   }
 
   const handleToggleMonitored = async (id: number, monitored: boolean) => {
-    await queryClient.cancelQueries({ queryKey: ['games'] })
+    await queryClient.cancelQueries({ queryKey: GAME_PAGES_KEY })
 
-    const previousQueries = queryClient.getQueriesData<GamesQueryData>({ queryKey: ['games'] })
+    const previousQueries = queryClient.getQueriesData<GamesQueryData>({
+      queryKey: GAME_PAGES_KEY,
+    })
 
-    queryClient.setQueriesData<GamesQueryData>({ queryKey: ['games'] }, old => {
+    queryClient.setQueriesData<GamesQueryData>({ queryKey: GAME_PAGES_KEY }, old => {
       if (!old) return old
       return {
         ...old,

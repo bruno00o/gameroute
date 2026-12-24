@@ -23,13 +23,16 @@ export function SidebarMonitor({ liveState }: { liveState: LiveState }) {
   const isManualMode = useMonitoringStore(s => s.isManualMode)
   const gameName = useMonitoringStore(s => s.currentGame?.gameName)
   const sessionId = useMonitoringStore(s => s.currentSessionId)
-  const server = useMonitoringStore(s => s.lastServer)
+  const waiting = useLiveStore(s => (s.status?.state ?? 'waiting') === 'waiting')
+  const server = useLiveStore(s =>
+    s.status?.serverIp ? `${s.status.serverIp}:${s.status.serverPort}` : null
+  )
   const sample = useLiveStore(s => s.beat)
   const pulse = useBeat(sample)
   const [processOpen, setProcessOpen] = useState(false)
   const [isToggling, setIsToggling] = useState(false)
 
-  const label = monitorLabel({ liveState, isMonitoring, isManualMode })
+  const label = monitorLabel({ liveState, isMonitoring, isManualMode, waiting })
 
   const handleToggle = async () => {
     setIsToggling(true)
@@ -100,14 +103,9 @@ export function SidebarMonitor({ liveState }: { liveState: LiveState }) {
           )}
         </p>
       )}
-      {gameName &&
-        (server ? (
-          <p className="text-data-sm text-ink-subtle -mt-1 font-mono break-all">
-            {server.ip}, {server.protocol.toUpperCase()} {server.port}
-          </p>
-        ) : (
-          <p className="text-label text-ink-subtle -mt-1">{m.monitoring_waiting_match()}</p>
-        ))}
+      {gameName && !waiting && server && (
+        <p className="text-data-sm text-ink-subtle -mt-1 font-mono break-all">{server}</p>
+      )}
       <div className="mt-1 flex w-full gap-1.5">
         <Button
           variant={isMonitoring ? 'secondary' : 'primary'}
