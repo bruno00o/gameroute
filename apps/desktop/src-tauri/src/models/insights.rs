@@ -177,6 +177,7 @@ pub struct WeekHourGame {
 #[serde(rename_all = "camelCase")]
 pub struct WeekHourGrid {
     pub since: String,
+    pub slot_hours: u8,
     pub usual_min_samples: u32,
     pub games: Vec<WeekHourGame>,
 }

@@ -138,13 +138,10 @@ function HistoryPage() {
           </Panel>
         ) : (
           <>
-            <Panel
-              label={m.history_label()}
-              title={gridTitle(current, thresholds, grid.usualMinSamples)}
-            >
-              <WeekHourGridView game={current} thresholds={thresholds} />
+            <Panel label={m.history_label()} title={gridTitle(current, thresholds, grid)}>
+              <WeekHourGridView game={current} slotHours={grid.slotHours} thresholds={thresholds} />
               <div className="text-label text-muted-foreground mt-4 flex max-w-[80ch] flex-col gap-1 font-normal">
-                <p>{m.history_note()}</p>
+                <p>{m.history_note({ hours: String(grid.slotHours) })}</p>
                 {facts.hasAtLeast && <p>{m.history_note_at_least()}</p>}
                 {facts.hasGame && <p>{m.history_note_game()}</p>}
                 {facts.hasUnknown && (

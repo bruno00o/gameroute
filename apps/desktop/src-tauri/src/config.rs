@@ -90,6 +90,8 @@ pub const WEEK_HOUR_GRID_DAYS: u32 = 90;
 
 pub const USUAL_PING_SAMPLES: usize = 20;
 
+pub const WEEK_SLOT_HOURS: u8 = 3;
+
 pub const USUAL_PING_MIN_SAMPLES: usize = 5;
 
 // ── Game logs ──────────────────────────────────────────────────────────────

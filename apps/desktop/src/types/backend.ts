@@ -806,6 +806,7 @@ export type WeekHourGame = {
 
 export type WeekHourGrid = {
   since: string
+  slotHours: number
   usualMinSamples: number
   games: WeekHourGame[]
 }
