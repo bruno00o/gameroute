@@ -154,6 +154,8 @@ pub const LIVE_STATUS_MIN_PROBES: u32 = 10;
 
 pub const LIVE_STATUS_MATCH_REFRESH_SECS: i64 = 5;
 
+pub const LIVE_STATUS_PROBES_SAVED_WAIT_SECS: u64 = 5;
+
 pub const LIVE_STATUS_USUAL_DAYS: i64 = 90;
 
 // ── Alerts ─────────────────────────────────────────────────────────────────

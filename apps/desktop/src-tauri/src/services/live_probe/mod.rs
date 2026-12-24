@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use store::LiveProbeService;
 use tokio::sync::RwLock;
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 
 pub trait Planner: Send {
@@ -220,7 +221,7 @@ pub fn follow_live_probes(
     session_id: i64,
     game_name: &str,
     on_sample: impl Fn(&LiveProbeSample) + Send + 'static,
-) {
+) -> JoinHandle<()> {
     let run = LiveRun {
         session_id,
         planner: SessionPlanner::new(session_id, game_name, service.clone()),
@@ -236,7 +237,7 @@ pub fn follow_live_probes(
             session_id,
             sent
         );
-    });
+    })
 }
 
 #[cfg(test)]

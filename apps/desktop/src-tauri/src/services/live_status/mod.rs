@@ -5,7 +5,8 @@ pub mod recheck;
 pub mod window;
 
 use crate::config::{
-    LIVE_PROBE_INTERVAL_MS, LIVE_STATUS_MATCH_REFRESH_SECS, LIVE_STATUS_USUAL_DAYS,
+    LIVE_PROBE_INTERVAL_MS, LIVE_STATUS_MATCH_REFRESH_SECS, LIVE_STATUS_PROBES_SAVED_WAIT_SECS,
+    LIVE_STATUS_USUAL_DAYS,
 };
 use crate::db::{
     get_analytics_repository, get_game_ping_repository, get_ip_metadata_repository,
@@ -28,6 +29,8 @@ use chrono::{DateTime, Duration, Utc};
 use fault::MatchRoute;
 use history::{game_samples, path_samples, usual_for, Current, LiveHistory};
 use machine::{waiting, IncidentChange, LiveMachine, MatchContext};
+use recheck::recheck_router_incidents;
+use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::RwLock;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -72,11 +75,13 @@ impl LiveStatusService {
         });
     }
 
-    pub fn end(&self, session_id: i64) {
+    pub fn end(&self, session_id: i64) -> bool {
         let mut tracked = self.tracked.lock().unwrap_or_else(PoisonError::into_inner);
-        if tracked.as_ref().is_some_and(|t| t.session_id == session_id) {
+        let followed = tracked.as_ref().is_some_and(|t| t.session_id == session_id);
+        if followed {
             *tracked = None;
         }
+        followed
     }
 
     pub fn observe_probe(&self, sample: &LiveProbeSample) {
@@ -254,6 +259,14 @@ async fn persist(service: &LiveStatusService, session_id: i64, change: IncidentC
     }
 }
 
+async fn finish(service: &LiveStatusService, session_id: i64, now: DateTime<Utc>) -> bool {
+    let playing = service.current_period(session_id).is_some();
+    if let Some(change) = service.finish_match(session_id, now) {
+        persist(service, session_id, change).await;
+    }
+    playing
+}
+
 fn context(session_id: i64, game_name: &str, flow: &FlowPeriod) -> MatchContext {
     MatchContext {
         session_id,
@@ -270,6 +283,7 @@ pub async fn run_live_status(
     monitoring: Arc<RwLock<MonitoringState>>,
     session_id: i64,
     game_name: String,
+    probes_saved: impl Future<Output = ()> + Send,
     emit: impl Fn(Option<&LiveStatus>) + Send,
 ) {
     let mut ticks = tokio::time::interval(std::time::Duration::from_millis(LIVE_PROBE_INTERVAL_MS));
@@ -292,8 +306,8 @@ pub async fn run_live_status(
             match active_flow(session_id, now).await {
                 Some(flow) => {
                     if service.current_period(session_id) != Some(flow.period.id) {
-                        if let Some(change) = service.finish_match(session_id, now) {
-                            persist(&service, session_id, change).await;
+                        if finish(&service, session_id, now).await {
+                            recheck_router_incidents(Some(session_id)).await;
                         }
                         service.start_match(context(session_id, &game_name, &flow), now);
                         route_trace = None;
@@ -307,8 +321,8 @@ pub async fn run_live_status(
                 }
                 None if capture_down => {}
                 None => {
-                    if let Some(change) = service.finish_match(session_id, now) {
-                        persist(&service, session_id, change).await;
+                    if finish(&service, session_id, now).await {
+                        recheck_router_incidents(Some(session_id)).await;
                     }
                 }
             }
@@ -346,11 +360,15 @@ pub async fn run_live_status(
         emit(Some(&ticked.status));
     }
 
-    if let Some(change) = service.finish_match(session_id, Utc::now()) {
-        persist(&service, session_id, change).await;
+    finish(&service, session_id, Utc::now()).await;
+    let wait = std::time::Duration::from_secs(LIVE_STATUS_PROBES_SAVED_WAIT_SECS);
+    if tokio::time::timeout(wait, probes_saved).await.is_err() {
+        log::warn!("The last probes of session {} are not saved", session_id);
     }
-    service.end(session_id);
-    emit(None);
+    recheck_router_incidents(Some(session_id)).await;
+    if service.end(session_id) {
+        emit(None);
+    }
 }
 
 pub fn follow_live_status(
@@ -358,12 +376,21 @@ pub fn follow_live_status(
     monitoring: Arc<RwLock<MonitoringState>>,
     session_id: i64,
     game_name: &str,
+    probes_saved: impl Future<Output = ()> + Send + 'static,
     emit: impl Fn(Option<&LiveStatus>) + Send + 'static,
 ) {
     service.begin(session_id, game_name, Utc::now());
     let game_name = game_name.to_string();
     tokio::spawn(async move {
-        run_live_status(service, monitoring, session_id, game_name, emit).await;
+        run_live_status(
+            service,
+            monitoring,
+            session_id,
+            game_name,
+            probes_saved,
+            emit,
+        )
+        .await;
         log::info!("Live status for session {} stopped", session_id);
     });
 }

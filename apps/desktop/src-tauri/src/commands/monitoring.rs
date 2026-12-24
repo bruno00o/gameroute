@@ -121,38 +121,44 @@ fn follow_live_samples(
     session_id: i64,
     game: &DetectedGame,
 ) {
-    if let Some(status) = live_status(&app) {
+    let probes = app.try_state::<Arc<LiveProbeService>>().map(|service| {
+        let status = live_status(&app);
         let emitter = app.clone();
-        follow_live_status(
-            status,
+        follow_live_probes(
+            service.inner().clone(),
             monitoring_state.clone(),
             session_id,
             &game.game_name,
-            move |status| {
-                if let Some(status) = status {
-                    alerts::watch(&emitter, status);
+            move |sample| {
+                if let Some(status) = &status {
+                    status.observe_probe(sample);
                 }
-                if let Err(e) = emitter.emit("live-status", status) {
-                    log::warn!("Failed to emit live-status: {}", e);
+                if let Err(e) = emitter.emit("live-probe-sample", sample) {
+                    log::warn!("Failed to emit live-probe-sample: {}", e);
                 }
             },
-        );
-    }
-    let Some(service) = app.try_state::<Arc<LiveProbeService>>() else {
+        )
+    });
+    let Some(status) = live_status(&app) else {
         return;
     };
-    let status = live_status(&app);
-    follow_live_probes(
-        service.inner().clone(),
+    let probes_saved = async move {
+        if let Some(probes) = probes {
+            let _ = probes.await;
+        }
+    };
+    follow_live_status(
+        status,
         monitoring_state,
         session_id,
         &game.game_name,
-        move |sample| {
-            if let Some(status) = &status {
-                status.observe_probe(sample);
+        probes_saved,
+        move |status| {
+            if let Some(status) = status {
+                alerts::watch(&app, status);
             }
-            if let Err(e) = app.emit("live-probe-sample", sample) {
-                log::warn!("Failed to emit live-probe-sample: {}", e);
+            if let Err(e) = app.emit("live-status", status) {
+                log::warn!("Failed to emit live-status: {}", e);
             }
         },
     );

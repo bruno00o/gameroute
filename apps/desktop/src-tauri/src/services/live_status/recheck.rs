@@ -1,13 +1,19 @@
 use super::window::loss_floor_pct;
 use crate::config::{
-    LIVE_PROBE_SLICE_SECS, LIVE_STATUS_LOSS_WINDOW_SECS, LIVE_STATUS_MIN_PROBES,
-    LIVE_STATUS_WINDOW_SECS,
+    LIVE_PROBE_INTERVAL_MS, LIVE_PROBE_SLICE_SECS, LIVE_STATUS_LOSS_WINDOW_SECS,
+    LIVE_STATUS_MIN_PROBES, LIVE_STATUS_WINDOW_SECS,
 };
-use crate::db::{get_live_probe_repository, get_match_incident_repository};
+use crate::db::ip_periods::IpPeriodRepository;
+use crate::db::live_probes::LiveProbeRepository;
+use crate::db::match_incidents::MatchIncidentRepository;
+use crate::db::{
+    get_ip_period_repository, get_live_probe_repository, get_match_incident_repository, DbError,
+};
 use crate::models::insights::{IncidentCause, PingSource};
+use crate::models::ip_period::FlowPeriod;
 use crate::models::live_probe::LiveProbeSlice;
 use crate::models::live_status::{FaultZone, MatchIncident};
-use crate::services::live_probe::stats::slice_start;
+use crate::services::live_probe::stats::{slice_start, stamp};
 use crate::services::severity::{jitter_status, latency_status, loss_status, rank};
 use chrono::{DateTime, Duration, Utc};
 use std::collections::BTreeMap;
@@ -40,8 +46,9 @@ fn covered<'a>(
         }
     }
 
+    let last_probe = end - Duration::milliseconds(LIVE_PROBE_INTERVAL_MS as i64);
     let mut slot = from;
-    while slot < end {
+    while slot <= last_probe {
         let answered = slots.get(&slot).is_some_and(|slices| {
             slices
                 .iter()
@@ -155,11 +162,16 @@ pub enum Recheck {
     Downgrade(Box<MatchIncident>),
 }
 
-pub fn recheck(incident: &MatchIncident, slices: &[LiveProbeSlice]) -> Option<Recheck> {
-    if cleared_by_beacon(incident, slices) {
+pub fn recheck(
+    incident: &MatchIncident,
+    match_end: Option<DateTime<Utc>>,
+    slices: &[LiveProbeSlice],
+) -> Option<Recheck> {
+    let played = until(incident, match_end);
+    if cleared_by_beacon(&played, slices) {
         return Some(Recheck::Remove);
     }
-    if !local_loss(incident, slices) {
+    if !local_loss(&played, slices) {
         return None;
     }
     Some(match without_loss(incident) {
@@ -168,67 +180,114 @@ pub fn recheck(incident: &MatchIncident, slices: &[LiveProbeSlice]) -> Option<Re
     })
 }
 
-pub async fn recheck_router_incidents() {
-    let (Some(incidents), Some(probes)) =
-        (get_match_incident_repository(), get_live_probe_repository())
-    else {
-        return;
-    };
-    let stored = match incidents.get_closed_router_incidents().await {
-        Ok(stored) => stored,
-        Err(e) => {
-            log::error!("Failed to load live incidents to recheck: {}", e);
-            return;
-        }
-    };
+fn until(incident: &MatchIncident, match_end: Option<DateTime<Utc>>) -> MatchIncident {
+    let ended = incident.ended_at.as_deref().and_then(utc);
+    MatchIncident {
+        ended_at: ended
+            .map(|ended| match_end.map_or(ended, |end| ended.min(end)))
+            .map(stamp),
+        ..incident.clone()
+    }
+}
 
-    let mut loaded: Option<(i64, Vec<LiveProbeSlice>)> = None;
-    let (mut removed, mut lowered) = (0, 0);
-    for incident in stored {
-        if loaded
-            .as_ref()
-            .is_none_or(|(id, _)| *id != incident.session_id)
-        {
-            match probes.get_slices_for_session(incident.session_id).await {
-                Ok(slices) => loaded = Some((incident.session_id, slices)),
-                Err(e) => {
-                    log::error!(
-                        "Failed to load probes of session {}: {}",
-                        incident.session_id,
-                        e
-                    );
-                    loaded = None;
-                    continue;
-                }
-            }
-        }
-        let slices = loaded.as_ref().map(|(_, slices)| slices.as_slice());
-        match recheck(&incident, slices.unwrap_or_default()) {
-            None => {}
-            Some(Recheck::Remove) => match incidents.delete(incident.id).await {
-                Ok(()) => removed += 1,
-                Err(e) => log::error!("Failed to remove live incident {}: {}", incident.id, e),
-            },
-            Some(Recheck::Downgrade(lower)) => match incidents.update(&lower).await {
-                Ok(()) => lowered += 1,
-                Err(e) => log::error!("Failed to update live incident {}: {}", incident.id, e),
-            },
-        }
+fn match_end(incident: &MatchIncident, flows: &[FlowPeriod]) -> Option<DateTime<Utc>> {
+    let start = utc(&incident.started_at)?;
+    flows
+        .iter()
+        .map(|flow| &flow.period)
+        .filter(|period| period.ip == incident.server_ip && period.port == incident.server_port)
+        .filter_map(|period| utc(&period.started_at).zip(utc(&period.ended_at)))
+        .find(|(from, to)| *from <= start && start <= *to)
+        .map(|(_, to)| to)
+}
+
+struct Records<'a> {
+    incidents: &'a MatchIncidentRepository,
+    probes: &'a LiveProbeRepository,
+    periods: &'a IpPeriodRepository,
+}
+
+type Evidence = (Vec<LiveProbeSlice>, Vec<FlowPeriod>);
+
+impl Records<'_> {
+    async fn evidence(&self, session_id: i64) -> Result<Evidence, DbError> {
+        Ok((
+            self.probes.get_slices_for_session(session_id).await?,
+            self.periods.get_flow_periods(session_id).await?,
+        ))
     }
 
-    if removed + lowered > 0 {
-        log::info!(
+    async fn recheck(&self, session_id: Option<i64>) -> Result<(u32, u32), DbError> {
+        let mut loaded: Option<(i64, Evidence)> = None;
+        let (mut removed, mut lowered) = (0, 0);
+        for incident in self
+            .incidents
+            .get_closed_router_incidents(session_id)
+            .await?
+        {
+            let (slices, flows) = match loaded.take() {
+                Some((id, evidence)) if id == incident.session_id => evidence,
+                _ => match self.evidence(incident.session_id).await {
+                    Ok(evidence) => evidence,
+                    Err(e) => {
+                        log::error!(
+                            "Failed to load probes of session {}: {}",
+                            incident.session_id,
+                            e
+                        );
+                        continue;
+                    }
+                },
+            };
+            match recheck(&incident, match_end(&incident, &flows), &slices) {
+                None => {}
+                Some(Recheck::Remove) => match self.incidents.delete(incident.id).await {
+                    Ok(()) => removed += 1,
+                    Err(e) => log::error!("Failed to remove live incident {}: {}", incident.id, e),
+                },
+                Some(Recheck::Downgrade(lower)) => match self.incidents.update(&lower).await {
+                    Ok(()) => lowered += 1,
+                    Err(e) => log::error!("Failed to update live incident {}: {}", incident.id, e),
+                },
+            }
+            loaded = Some((incident.session_id, (slices, flows)));
+        }
+        Ok((removed, lowered))
+    }
+}
+
+pub async fn recheck_router_incidents(session_id: Option<i64>) {
+    let (Some(incidents), Some(probes), Some(periods)) = (
+        get_match_incident_repository(),
+        get_live_probe_repository(),
+        get_ip_period_repository(),
+    ) else {
+        return;
+    };
+    let records = Records {
+        incidents: &incidents,
+        probes: &probes,
+        periods: &periods,
+    };
+    match records.recheck(session_id).await {
+        Ok((0, 0)) => {}
+        Ok((removed, lowered)) => log::info!(
             "Rechecked live incidents: {} removed, {} kept without the probe loss",
             removed,
             lowered
-        );
+        ),
+        Err(e) => log::error!("Failed to load live incidents to recheck: {}", e),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::create_test_pool;
+    use crate::db::sessions::SessionRepository;
+    use crate::models::flow_kind::FlowKind;
     use crate::models::insights::PingBasis;
+    use crate::models::ip_period::IpPeriodData;
     use crate::models::severity::Severity;
     use chrono::{SecondsFormat, TimeZone};
 
@@ -342,10 +401,10 @@ mod tests {
         assert!(!cleared_by_beacon(&server, &calm));
 
         assert_eq!(
-            recheck(&incident(IncidentCause::Loss), &calm),
+            recheck(&incident(IncidentCause::Loss), None, &calm),
             Some(Recheck::Remove)
         );
-        assert_eq!(recheck(&incident(IncidentCause::Loss), &lossy), None);
+        assert_eq!(recheck(&incident(IncidentCause::Loss), None, &lossy), None);
 
         let floor_only: Vec<LiveProbeSlice> = calm
             .iter()
@@ -410,7 +469,7 @@ mod tests {
     #[test]
     fn a_home_loss_the_beacon_did_not_see_keeps_only_its_jitter() {
         let slices = loaded(pc_drops, |sec| pc_drops(sec) + i64::from(sec == 400), |_| 0);
-        let Some(Recheck::Downgrade(lower)) = recheck(&home_loss(), &slices) else {
+        let Some(Recheck::Downgrade(lower)) = recheck(&home_loss(), None, &slices) else {
             panic!("the probe loss should be dropped");
         };
         assert_eq!(lower.status, Severity::Watch);
@@ -425,19 +484,19 @@ mod tests {
             },
             home_loss()
         );
-        assert_eq!(recheck(&lower, &slices), None);
+        assert_eq!(recheck(&lower, None, &slices), None);
 
         let calm = MatchIncident {
             jitter_ms: Some(3.0),
             ..home_loss()
         };
-        assert_eq!(recheck(&calm, &slices), Some(Recheck::Remove));
+        assert_eq!(recheck(&calm, None, &slices), Some(Recheck::Remove));
 
         let slower = MatchIncident {
             usual_ms: Some(2.0),
             ..calm
         };
-        let Some(Recheck::Downgrade(lower)) = recheck(&slower, &slices) else {
+        let Some(Recheck::Downgrade(lower)) = recheck(&slower, None, &slices) else {
             panic!("the latency should stay");
         };
         assert_eq!(lower.cause, Some(IncidentCause::Latency));
@@ -446,16 +505,16 @@ mod tests {
     #[test]
     fn a_home_loss_the_beacon_saw_or_could_not_judge_is_kept() {
         let seen = loaded(pc_drops, pc_drops, pc_drops);
-        assert_eq!(recheck(&home_loss(), &seen), None);
+        assert_eq!(recheck(&home_loss(), None, &seen), None);
 
         let beyond = loaded(pc_drops, |sec| pc_drops(sec) + 1, |_| 0);
-        assert_eq!(recheck(&home_loss(), &beyond), None);
+        assert_eq!(recheck(&home_loss(), None, &beyond), None);
 
         let gap: Vec<LiveProbeSlice> = loaded(pc_drops, pc_drops, |_| 0)
             .into_iter()
             .filter(|slice| !(slice.source == PingSource::Gateway && slice.started_at == at(420)))
             .collect();
-        assert_eq!(recheck(&home_loss(), &gap), None);
+        assert_eq!(recheck(&home_loss(), None, &gap), None);
 
         let other_floor: Vec<LiveProbeSlice> = loaded(pc_drops, pc_drops, |_| 0)
             .into_iter()
@@ -464,7 +523,93 @@ mod tests {
                 ..slice
             })
             .collect();
-        assert_eq!(recheck(&home_loss(), &other_floor), None);
+        assert_eq!(recheck(&home_loss(), None, &other_floor), None);
+    }
+
+    fn lasting(incident: MatchIncident) -> MatchIncident {
+        MatchIncident {
+            ended_at: Some(at(625)),
+            ..incident
+        }
+    }
+
+    #[test]
+    fn an_incident_that_outlives_the_match_is_judged_on_the_match() {
+        let slices = loaded(pc_drops, pc_drops, |_| 0);
+        let incident = lasting(home_loss());
+        assert_eq!(recheck(&incident, None, &slices), None);
+
+        let end = utc(&at(600)).unwrap() + Duration::milliseconds(400);
+        let Some(Recheck::Downgrade(lower)) = recheck(&incident, Some(end), &slices) else {
+            panic!("the match itself is covered");
+        };
+        assert_eq!(lower.cause, Some(IncidentCause::Jitter));
+        assert_eq!(lower.ended_at, incident.ended_at);
+
+        let later = end + Duration::seconds(10);
+        assert_eq!(recheck(&incident, Some(later), &slices), None);
+    }
+
+    #[tokio::test]
+    async fn the_end_of_a_match_rechecks_the_incidents_of_its_session_only() {
+        let pool = create_test_pool().await;
+        let sessions = SessionRepository::new(pool.clone());
+        let incidents = MatchIncidentRepository::new(pool.clone());
+        let probes = LiveProbeRepository::new(pool.clone());
+        let periods = IpPeriodRepository::new(pool);
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let id = sessions
+                .insert_session("VALORANT", &at(-960))
+                .await
+                .unwrap();
+            let period = periods
+                .insert_period(&IpPeriodData {
+                    session_id: id,
+                    ip: SERVER.to_string(),
+                    protocol: "UDP".to_string(),
+                    port: 7295,
+                    started_at: at(-960),
+                    ended_at: at(600),
+                    packet_count: 9000,
+                })
+                .await
+                .unwrap();
+            periods.set_flow_kind(period, FlowKind::Game).await.unwrap();
+            let slices: Vec<LiveProbeSlice> = loaded(pc_drops, pc_drops, |_| 0)
+                .into_iter()
+                .map(|slice| LiveProbeSlice {
+                    session_id: id,
+                    ..slice
+                })
+                .collect();
+            probes.insert_slices(&slices).await.unwrap();
+            incidents
+                .insert(&MatchIncident {
+                    session_id: id,
+                    ..lasting(home_loss())
+                })
+                .await
+                .unwrap();
+            ids.push(id);
+        }
+
+        let records = Records {
+            incidents: &incidents,
+            probes: &probes,
+            periods: &periods,
+        };
+        assert_eq!(records.recheck(Some(ids[1])).await.unwrap(), (0, 1));
+        assert_eq!(records.recheck(Some(ids[1])).await.unwrap(), (0, 0));
+
+        let kept = incidents.get_for_session(ids[0]).await.unwrap();
+        assert_eq!(kept[0].status, Severity::Critical);
+        assert_eq!(kept[0].loss_pct, Some(8.62));
+        let lowered = incidents.get_for_session(ids[1]).await.unwrap();
+        assert_eq!(lowered[0].status, Severity::Watch);
+        assert_eq!(lowered[0].loss_pct, None);
+
+        assert_eq!(records.recheck(None).await.unwrap(), (0, 1));
     }
 
     #[test]
@@ -480,18 +625,18 @@ mod tests {
             ..jitter.clone()
         };
         assert_eq!(
-            recheck(&jitter, &clean),
+            recheck(&jitter, None, &clean),
             Some(Recheck::Downgrade(Box::new(cleared.clone())))
         );
-        assert_eq!(recheck(&cleared, &clean), None);
+        assert_eq!(recheck(&cleared, None, &clean), None);
 
         let seen = loaded(pc_drops, pc_drops, pc_drops);
-        assert_eq!(recheck(&jitter, &seen), None);
+        assert_eq!(recheck(&jitter, None, &seen), None);
 
         let elsewhere = MatchIncident {
             zone: Some(FaultZone::AfterIsp),
             ..jitter
         };
-        assert_eq!(recheck(&elsewhere, &clean), None);
+        assert_eq!(recheck(&elsewhere, None, &clean), None);
     }
 }

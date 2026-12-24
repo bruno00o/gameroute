@@ -240,7 +240,10 @@ impl MatchIncidentRepository {
         rows.into_iter().map(MatchIncident::try_from).collect()
     }
 
-    pub async fn get_closed_router_incidents(&self) -> Result<Vec<MatchIncident>, DbError> {
+    pub async fn get_closed_router_incidents(
+        &self,
+        session_id: Option<i64>,
+    ) -> Result<Vec<MatchIncident>, DbError> {
         let rows = sqlx::query_as::<_, IncidentRow>(
             "SELECT id, session_id, server_ip, server_port, match_started_at, started_at, ended_at,
                     status, cause, source, at_destination, measured_hop, measured_asn,
@@ -248,8 +251,10 @@ impl MatchIncidentRepository {
                     at_hop, asn, operator
              FROM match_incidents
              WHERE source = 'floor' AND at_destination = 0 AND ended_at IS NOT NULL
+               AND ($1 IS NULL OR session_id = $1)
              ORDER BY session_id ASC, started_at ASC, id ASC",
         )
+        .bind(session_id)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(MatchIncident::try_from).collect()
@@ -444,10 +449,17 @@ mod tests {
         server.at_least = false;
         server.id = repo.insert(&server).await.unwrap();
 
-        assert_eq!(
-            repo.get_closed_router_incidents().await.unwrap(),
-            vec![closed.clone()]
-        );
+        for session in [None, Some(id)] {
+            assert_eq!(
+                repo.get_closed_router_incidents(session).await.unwrap(),
+                vec![closed.clone()]
+            );
+        }
+        assert!(repo
+            .get_closed_router_incidents(Some(id + 1))
+            .await
+            .unwrap()
+            .is_empty());
         repo.delete(closed.id).await.unwrap();
         assert_eq!(repo.get_for_session(id).await.unwrap(), vec![open, server]);
     }
