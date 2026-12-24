@@ -69,7 +69,7 @@
   "session_duration": "Duration",
   "session_ips_count": "IPs",
   "session_traceroutes_count": "Traceroutes",
-  "session_retry_traceroutes": "Retry traceroutes",
+  "session_retry_traceroutes": "Retry missing traces",
   "session_total_packets": "Total packets",
   "route_label": "Route by operator",
   "route_zone_home": "Your home",

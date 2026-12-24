@@ -88,6 +88,7 @@ pub struct SessionDetail {
     pub ip_periods: Vec<IpPeriod>,
     pub ip_summaries: Vec<IpPeriodSummary>,
     pub traceroutes: Vec<TracerouteWithHops>,
+    pub can_retry_traces: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

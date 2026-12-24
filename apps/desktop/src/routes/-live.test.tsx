@@ -100,6 +100,7 @@ function sessionDetail(): SessionDetail {
     endedAt: null,
     ipPeriods: [],
     ipSummaries: [],
+    canRetryTraces: false,
     traceroutes: [trace(11, SERVER, MATCH_START, riotRoute())],
   }
 }

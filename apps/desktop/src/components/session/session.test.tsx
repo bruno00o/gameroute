@@ -240,7 +240,9 @@ describe('SessionScreen', () => {
     const verdict = screen.getByRole('region', { name: 'Match 1 could not be measured' })
     expect(verdict).toHaveAttribute('data-status', 'unmeasured')
     expect(within(verdict).queryByRole('list')).toBeNull()
-    expect(within(verdict).getByRole('button', { name: 'Retry traceroutes' })).toBeInTheDocument()
+    expect(
+      within(verdict).getByRole('button', { name: 'Retry missing traces' })
+    ).toBeInTheDocument()
   })
 
   it('waits for the trace of a match while the session is running', () => {

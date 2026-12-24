@@ -273,6 +273,7 @@ export function sessionDetail(overrides: Partial<SessionDetail> = {}): SessionDe
       trace(11, RIOT, at(15, 45, 41), riotRoute()),
       trace(12, TEAM_VOICE, at(15, 47), null),
     ],
+    canRetryTraces: false,
     ...overrides,
   }
 }

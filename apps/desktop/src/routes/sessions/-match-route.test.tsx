@@ -14,6 +14,7 @@ import {
   getSessionDetail,
   getSessionMatches,
   getSeverityThresholds,
+  retryTraceroutes,
 } from '@/lib/tauri'
 import { matchRecap, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
 import { Route as SessionRoute } from './$id'
@@ -110,6 +111,24 @@ describe('Match route', () => {
     expect(router.state.location.pathname).toBe('/sessions/1')
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
       'VALORANT, 15:40 → 20:14'
+    )
+  })
+
+  it('retries the missing traces only when the session still allows it', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getSessionDetail).mockResolvedValue(sessionDetail({ canRetryTraces: true }))
+    vi.mocked(retryTraceroutes).mockResolvedValue(undefined)
+    renderAt('/sessions/1')
+
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    vi.mocked(getSessionDetail).mockResolvedValue(sessionDetail())
+    await user.click(await screen.findByRole('menuitem', { name: 'Retry missing traces' }))
+    expect(retryTraceroutes).toHaveBeenCalledWith(1)
+
+    await user.click(await screen.findByRole('button', { name: 'More actions' }))
+    await screen.findByRole('menuitem', { name: 'Export CSV' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Retry missing traces' })).toBeNull()
     )
   })
 

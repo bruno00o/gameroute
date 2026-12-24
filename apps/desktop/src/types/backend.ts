@@ -92,6 +92,7 @@ export type SessionDetail = {
   ipPeriods: IpPeriod[]
   ipSummaries: IpPeriodSummary[]
   traceroutes: TracerouteWithHops[]
+  canRetryTraces: boolean
 }
 
 export type DbHop = {
