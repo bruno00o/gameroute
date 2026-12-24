@@ -5,6 +5,7 @@ import { RiArrowDownSLine, RiCloseLine, RiSearchLine } from '@remixicon/react'
 import * as m from '@/paraglide/messages'
 import { formatMs } from '@/lib/format'
 import { EXAMPLE_ROUTE } from '@/lib/example-route'
+import { features } from '@/lib/features'
 import { formatRouteMs, zoneLabel } from '@/lib/route'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -115,7 +116,13 @@ function questions(): Question[] {
       question: m.help_faq_update_q(),
       answer: m.help_faq_update_a({ settings: m.nav_settings() }),
     },
-    { id: 'data', question: m.help_faq_data_q(), answer: m.help_faq_data_a() },
+    {
+      id: 'data',
+      question: m.help_faq_data_q(),
+      answer: features.onlineSharing
+        ? `${m.help_faq_data_a()} ${m.help_faq_data_share()}`
+        : m.help_faq_data_a(),
+    },
   ]
 }
 

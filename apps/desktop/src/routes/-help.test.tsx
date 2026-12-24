@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { features } from '@/lib/features'
 import { Route } from './help'
 
 const NB = ' '
@@ -20,7 +21,10 @@ const section = (name: string) => screen.getByRole('region', { name })
 const question = (name: RegExp) => screen.getByRole('button', { name })
 const terms = () => screen.queryAllByRole('term').map(term => term.textContent)
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  features.onlineSharing = false
+})
 
 describe('Help', () => {
   it('explains how it works with one sentence and a real route strip', () => {
@@ -117,6 +121,16 @@ describe('Help', () => {
     expect(data).toHaveTextContent('to a public measurement point')
     expect(data).toHaveTextContent('see your public IP address')
     expect(data).toHaveTextContent('There is no telemetry.')
+    expect(data).not.toHaveTextContent('share')
+  })
+
+  it('says what a shared report holds once the online service is open', async () => {
+    features.onlineSharing = true
+    const user = userEvent.setup()
+    renderHelp()
+
+    await user.click(question(/What data leaves this PC\?/))
+    const data = screen.getByText(/There is no telemetry\./)
     expect(data).toHaveTextContent('A report leaves this PC only if you share it')
     expect(data).toHaveTextContent('never your IP address')
     expect(data).toHaveTextContent('deleted after 90 days')

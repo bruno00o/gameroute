@@ -474,7 +474,8 @@
   "help_faq_update_q": "Can GameRoute update during a match?",
   "help_faq_update_a": "The update offered at startup waits until the monitored game is closed, then installs only if you agree. If you start it yourself from the {settings} screen during a match, GameRoute warns you that it will stop the measurement.",
   "help_faq_data_q": "What data leaves this PC?",
-  "help_faq_data_a": "Your sessions stay in a local database on this PC. GameRoute connects to GitHub for updates and to Steam for game images, asks your DNS server for router names for the map, and its traces send probes to your games' servers. During a match it also sends small probes, one per second each: to your router, to the last router of your ISP, to the last router that answers on the route, and to a public measurement point in the game's region (AWS, Valve or Epic). These points see your public IP address, as with any connection, and each probe can be turned off in the capture settings. Operators and countries are read offline from the GeoLite2 databases shipped with the app. There is no telemetry. A report leaves this PC only if you share it from the Reports screen: it holds the game, the matches with times rounded to the hour, the measurements and the route operators with their public addresses, never your IP address or those of your local network, and it is deleted after 90 days.",
+  "help_faq_data_a": "Your sessions stay in a local database on this PC. GameRoute connects to GitHub for updates and to Steam for game images, asks your DNS server for router names for the map, and its traces send probes to your games' servers. During a match it also sends small probes, one per second each: to your router, to the last router of your ISP, to the last router that answers on the route, and to a public measurement point in the game's region (AWS, Valve or Epic). These points see your public IP address, as with any connection, and each probe can be turned off in the capture settings. Operators and countries are read offline from the GeoLite2 databases shipped with the app. There is no telemetry.",
+  "help_faq_data_share": "A report leaves this PC only if you share it from the Reports screen: it holds the game, the matches with times rounded to the hour, the measurements and the route operators with their public addresses, never your IP address or those of your local network, and it is deleted after 90 days.",
   "help_data_attribution": "Operators and countries: MaxMind GeoLite2 databases, read offline and updated with each GameRoute release. This product includes GeoLite2 data created by MaxMind, available from {url}, licensed under CC BY-SA 4.0.",
 
   "error_title": "This screen could not be displayed.",
@@ -818,6 +819,7 @@
   "onboarding_games_rescan": "Search again",
   "onboarding_data_title": "Your measurements stay on this PC",
   "onboarding_data_body": "Nothing is sent, except a report you choose to share online. Sessions and measurements are stored in a local database, with no account.",
+  "onboarding_data_body_local": "No data is sent. Sessions and measurements are stored in a local database, with no account.",
   "onboarding_data_operators": "Operators and countries are identified offline, with the GeoLite2 databases shipped with GameRoute.",
   "onboarding_data_game_logs": "For LoL, TFT and VALORANT, GameRoute reads the ping the game writes in its own logs, in read-only mode. Nothing leaves your PC.",
   "settings_section_alerts": "Alerts",

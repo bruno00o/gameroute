@@ -13,6 +13,7 @@ import {
   pruneIpMetadataCache,
   setSessionRetention,
 } from '@/lib/tauri'
+import { features } from '@/lib/features'
 import { formatBytes, formatDay, formatNumber } from '@/lib/format'
 import { useAppSettings, useSaveAppSetting } from '@/hooks/use-app-settings'
 import { useMonitoringStore } from '@/stores/monitoring-store'
@@ -59,7 +60,7 @@ function PrivacySettings() {
             <p>{m.settings_local_description()}</p>
             <p>{m.settings_local_connections()}</p>
             <p>{m.settings_local_probes()}</p>
-            <p>{m.settings_local_share()}</p>
+            {features.onlineSharing && <p>{m.settings_local_share()}</p>}
           </>
         }
       >

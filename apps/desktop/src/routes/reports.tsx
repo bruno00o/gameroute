@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 
 import * as m from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
+import { features } from '@/lib/features'
 import { formatClock, formatDay } from '@/lib/format'
 import { flowServerName, formatFlowPing, formatLoss, matchMeasure } from '@/lib/matches'
 import {
@@ -329,7 +330,7 @@ function ReportsPage() {
           <EmptyState title={m.report_matches_empty_title()}>
             {m.report_matches_empty_body()}
           </EmptyState>
-          <SharedReports />
+          {features.onlineSharing && <SharedReports />}
         </div>
       ) : (
         <div className="flex flex-wrap items-start gap-6 px-4 pt-5 pb-6 sm:px-6">
@@ -418,21 +419,25 @@ function ReportsPage() {
               </div>
             </Field>
 
-            <Field label={m.share_label()} hint={blocker ? blockerText(blocker) : undefined}>
-              <p className="text-ui text-muted-foreground max-w-[60ch]">{m.share_hint()}</p>
-              <div>
-                <Button
-                  size="sm"
-                  disabled={!ready || blocker != null}
-                  onClick={() => setSharing(true)}
-                >
-                  <RiShareForwardLine data-icon="inline-start" />
-                  {m.share_button()}
-                </Button>
-              </div>
-            </Field>
+            {features.onlineSharing && (
+              <>
+                <Field label={m.share_label()} hint={blocker ? blockerText(blocker) : undefined}>
+                  <p className="text-ui text-muted-foreground max-w-[60ch]">{m.share_hint()}</p>
+                  <div>
+                    <Button
+                      size="sm"
+                      disabled={!ready || blocker != null}
+                      onClick={() => setSharing(true)}
+                    >
+                      <RiShareForwardLine data-icon="inline-start" />
+                      {m.share_button()}
+                    </Button>
+                  </div>
+                </Field>
 
-            <SharedReports />
+                <SharedReports />
+              </>
+            )}
           </div>
 
           <Panel
@@ -455,15 +460,17 @@ function ReportsPage() {
         </div>
       )}
 
-      <ShareDialog
-        open={sharing}
-        onOpenChange={setSharing}
-        sources={sources}
-        recipient={recipient}
-        recipientLabel={recipientLabel}
-        route={route}
-        hops={hops}
-      />
+      {features.onlineSharing && (
+        <ShareDialog
+          open={sharing}
+          onOpenChange={setSharing}
+          sources={sources}
+          recipient={recipient}
+          recipientLabel={recipientLabel}
+          route={route}
+          hops={hops}
+        />
+      )}
     </div>
   )
 }

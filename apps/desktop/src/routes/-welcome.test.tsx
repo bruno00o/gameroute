@@ -231,7 +231,7 @@ describe('Welcome flow', () => {
     expect(screen.getByRole('button', { name: 'Add a game' })).toBeInTheDocument()
   })
 
-  it('lists what stays on the PC, names the one report you may share, and finishes on the home screen', async () => {
+  it('lists what stays on the PC and finishes on the home screen', async () => {
     renderFlow()
     await reachStep(4)
 
@@ -239,7 +239,7 @@ describe('Welcome flow', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(4)
     expect(
       screen.getByText(
-        'Nothing is sent, except a report you choose to share online. Sessions and measurements are stored in a local database, with no account.'
+        'No data is sent. Sessions and measurements are stored in a local database, with no account.'
       )
     ).toBeInTheDocument()
     expect(

@@ -8,6 +8,7 @@ import { getLocale, locales, setLocale } from '@/paraglide/runtime'
 import type { GameListItem } from '@/types/backend'
 import { getGames, restartCaptureService, scanAllGames, toggleGameMonitored } from '@/lib/tauri'
 import { EXAMPLE_ROUTE } from '@/lib/example-route'
+import { features } from '@/lib/features'
 import { launcherName } from '@/lib/games'
 import { errorMessage } from '@/lib/utils'
 import { useServiceHealthCheck } from '@/hooks/use-service-health-check'
@@ -326,7 +327,7 @@ function DataStep({ onBack, onNext }: StepProps) {
         </Button>
       }
     >
-      {m.onboarding_data_body()}
+      {features.onlineSharing ? m.onboarding_data_body() : m.onboarding_data_body_local()}
     </OnboardingStep>
   )
 }
