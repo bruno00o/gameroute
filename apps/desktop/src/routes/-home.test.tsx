@@ -54,6 +54,7 @@ const stub = (path: string) =>
 const routeTree = rootRoute.addChildren([
   homeRoute,
   stub('/games'),
+  stub('/help'),
   stub('/sessions'),
   stub('/sessions/$id'),
   stub('/sessions/$id/matches/$n'),
@@ -310,6 +311,21 @@ describe('Home', () => {
     await user.click(within(latest).getByRole('button', { name: 'See all 12 sessions' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/sessions'))
     expect(getSessionList).toHaveBeenCalledWith({}, 5, 0)
+  })
+
+  it('sums up the server figures in one line and leaves the method to the help page', async () => {
+    const user = userEvent.setup()
+    const router = renderHome()
+
+    const servers = await screen.findByRole('region', { name: 'Servers' })
+    expect(
+      await within(servers).findByText(
+        'Ping and loss: medians over 7 days. Quality: the last 7 days compared with your usual ping.'
+      )
+    ).toBeVisible()
+    await user.click(within(servers).getByRole('link', { name: 'How this is calculated' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/help'))
+    expect(router.state.location.hash).toBe('server-quality')
   })
 
   it('never shows play time', async () => {

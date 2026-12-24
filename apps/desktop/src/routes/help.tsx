@@ -66,6 +66,11 @@ function glossary(): GlossaryEntry[] {
         why: m.match_why_label(),
       }),
     },
+    {
+      id: 'server-quality',
+      term: m.help_term_server_quality(),
+      definition: m.help_term_server_quality_desc(),
+    },
     { id: 'unmeasured', term: m.status_unmeasured(), definition: m.help_term_unmeasured_desc() },
     { id: 'session', term: m.help_term_session(), definition: m.help_term_session_desc() },
     { id: 'match', term: m.help_term_match(), definition: m.help_term_match_desc() },
@@ -165,7 +170,7 @@ function HelpPage() {
           <HelpSection title={m.help_glossary_title()}>
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-x-6">
               {entries.map(entry => (
-                <div key={entry.id} className="flex flex-col gap-0.5 border-b py-2.5">
+                <div key={entry.id} id={entry.id} className="flex flex-col gap-0.5 border-b py-2.5">
                   <dt
                     className={cn(
                       'text-ui text-foreground font-semibold',

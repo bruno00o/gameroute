@@ -74,6 +74,10 @@ describe('Help', () => {
     expect(quality.textContent).toContain(`“Critical” at +100${NB}ms`)
     expect(quality).toHaveTextContent('Without one, fixed thresholds apply to the ping.')
     expect(quality).toHaveTextContent('under “Why this status”')
+
+    const server = document.getElementById('server-quality')!
+    expect(server).toHaveTextContent('Server quality')
+    expect(server).toHaveTextContent('median of up to 20 matches played before those 7 days')
   })
 
   it('opens the first question and lets the others unfold', async () => {

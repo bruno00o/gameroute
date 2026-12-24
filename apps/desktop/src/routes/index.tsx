@@ -16,7 +16,7 @@ import { Panel } from '@/components/panel'
 import { LoadError } from '@/components/load-error'
 import { FirstLaunch } from '@/components/home/first-launch'
 import { RecapNotice } from '@/components/home/recap-notice'
-import { ServerTable } from '@/components/home/server-table'
+import { ServerTable, ServerTableNote } from '@/components/home/server-table'
 import { sessionColumns } from '@/components/session/session-columns'
 import { Verdict } from '@/components/session/verdict'
 
@@ -98,13 +98,9 @@ function Overview({ summary, recent }: { summary?: ServerSummary; recent?: Sessi
         flush={summary?.servers.length !== 0}
         footer={
           summary &&
-          summary.servers.length > 0 &&
-          m.home_servers_note({
-            days: String(DAYS),
-            recent: String(summary.recentDays),
-            max: String(summary.usualMaxSamples),
-            min: String(summary.usualMinSamples),
-          })
+          summary.servers.length > 0 && (
+            <ServerTableNote days={DAYS} recentDays={summary.recentDays} />
+          )
         }
       >
         {summary?.servers.length === 0 ? (

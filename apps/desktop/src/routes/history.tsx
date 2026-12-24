@@ -19,7 +19,7 @@ import { EmptyState } from '@/components/empty-state'
 import { GameSelect } from '@/components/game-select'
 import { LoadError } from '@/components/load-error'
 import { Panel } from '@/components/panel'
-import { ServerTable } from '@/components/home/server-table'
+import { ServerTable, ServerTableNote } from '@/components/home/server-table'
 import { WeekHourGridView } from '@/components/history/week-hour-grid'
 import { SessionHeader } from '@/components/session/session-screen'
 
@@ -158,13 +158,9 @@ function HistoryPage() {
               flush
               footer={
                 summaryQuery.data &&
-                servers.length > 0 &&
-                m.home_servers_note({
-                  days: String(days),
-                  recent: String(summaryQuery.data.recentDays),
-                  max: String(summaryQuery.data.usualMaxSamples),
-                  min: String(summaryQuery.data.usualMinSamples),
-                })
+                servers.length > 0 && (
+                  <ServerTableNote days={days} recentDays={summaryQuery.data.recentDays} />
+                )
               }
             >
               <ServerTable
