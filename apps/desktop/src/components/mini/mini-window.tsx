@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { RiArrowDownSLine, RiArrowUpSLine, RiCloseLine } from '@remixicon/react'
 
 import * as m from '@/paraglide/messages'
@@ -32,7 +33,7 @@ export type MiniWindowProps = {
   onClose: () => void
 }
 
-function badgeLabel(status: LiveStatus | null, now: number): string {
+function badgeLabel(status: LiveStatus | null, now: number): ReactNode {
   const state = badgeState(status)
   if (!status) return m.mini_no_match()
   if (status.state === 'waiting') return m.mini_waiting()
@@ -43,7 +44,13 @@ function badgeLabel(status: LiveStatus | null, now: number): string {
       : `${liveStateLabel(state)} ${m.mini_ago({ seconds })}`
   }
   const elapsed = status.state === 'live' ? matchElapsed(status, now) : null
-  return elapsed ? `${liveStateLabel(state)}, ${elapsed}` : liveStateLabel(state)
+  if (!elapsed) return liveStateLabel(state)
+  return (
+    <>
+      <span className="sr-only">{liveStateLabel(state)}, </span>
+      {elapsed}
+    </>
+  )
 }
 
 function frozenText(status: LiveStatus, now: number): string {
@@ -58,7 +65,7 @@ function IconButton({
 }: {
   label: string
   onClick: () => void
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <Button
