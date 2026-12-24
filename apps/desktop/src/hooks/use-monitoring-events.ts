@@ -28,6 +28,7 @@ export function useMonitoringEvents() {
         useMonitoringStore.setState({
           currentGame: game,
           isMonitoring: true,
+          isManualMode: game.isManual,
         })
         // Clear any previous polling interval
         clearInterval(activePollRef.current)
@@ -58,6 +59,7 @@ export function useMonitoringEvents() {
       onGameEnded(() => {
         useMonitoringStore.setState({
           currentGame: null,
+          isManualMode: false,
           currentSessionId: null,
         })
         queryClient.invalidateQueries({ queryKey: ['sessions'] })

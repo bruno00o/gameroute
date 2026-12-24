@@ -292,18 +292,18 @@ impl GameDetector {
         });
     }
 
-    pub async fn start_manual<F, G, H, C>(
+    pub async fn start_manual<G, H, C, S>(
         &mut self,
         pid: u32,
-        on_game_detected: F,
         on_game_ended: G,
         on_ip_captured: H,
         on_capacity_reached: C,
+        on_stopped: S,
     ) where
-        F: Fn(DetectedGame) + Send + Sync + 'static,
         G: Fn(GameEndedEvent) + Send + Sync + 'static,
         H: Fn(ServerIpCapturedEvent) + Send + Sync + 'static,
         C: Fn(usize) + Send + Sync + 'static,
+        S: Fn() + Send + Sync + 'static,
     {
         let (stop_tx, mut stop_rx) = mpsc::channel::<()>(1);
         self.stop_tx = Some(stop_tx);
@@ -312,8 +312,6 @@ impl GameDetector {
         let on_ended = Arc::new(on_game_ended);
         let on_ip = Arc::new(on_ip_captured);
         let on_cap = Arc::new(on_capacity_reached);
-
-        let _ = on_game_detected;
 
         tokio::spawn(async move {
             let mut poll_interval = interval(Duration::from_secs(POLL_INTERVAL_SECS));
@@ -393,14 +391,19 @@ impl GameDetector {
                                 );
 
                                 on_ended(event);
-
-                                {
-                                    let mut state_guard = state.write().await;
-                                    state_guard.is_manual_mode = false;
-                                    state_guard.manual_pid = None;
-                                    state_guard.reset();
-                                }
                             }
+
+                            {
+                                let mut state_guard = state.write().await;
+                                if state_guard.manual_pid != Some(pid) {
+                                    break;
+                                }
+                                state_guard.is_monitoring = false;
+                                state_guard.is_manual_mode = false;
+                                state_guard.manual_pid = None;
+                                state_guard.reset();
+                            }
+                            on_stopped();
                             break;
                         }
 
@@ -600,6 +603,45 @@ fn merge_connections(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::create_test_pool;
+
+    #[tokio::test]
+    async fn monitoring_is_over_once_a_picked_program_closes() {
+        let pid = u32::MAX;
+        let state = Arc::new(RwLock::new(MonitoringState {
+            is_monitoring: true,
+            is_manual_mode: true,
+            manual_pid: Some(pid),
+            current_session_id: Some(7),
+            current_game: Some(DetectedGame::new_manual("game.exe".to_string(), pid, None)),
+            ..MonitoringState::default()
+        }));
+        let games = Arc::new(GameRepository::new(create_test_pool().await));
+        let mut detector = GameDetector::new(state.clone(), games);
+        let (events, mut received) = mpsc::unbounded_channel();
+        let ended = events.clone();
+
+        detector
+            .start_manual(
+                pid,
+                move |event| ended.send(event.session_id).unwrap(),
+                |_| {},
+                |_| {},
+                move || events.send(None).unwrap(),
+            )
+            .await;
+
+        let timeout = Duration::from_secs(10);
+        let ended = tokio::time::timeout(timeout, received.recv()).await.unwrap();
+        assert_eq!(ended, Some(Some(7)));
+        let stopped = tokio::time::timeout(timeout, received.recv()).await.unwrap();
+        assert_eq!(stopped, Some(None));
+        let state = state.read().await;
+        assert!(!state.is_monitoring);
+        assert!(!state.is_manual_mode);
+        assert_eq!(state.manual_pid, None);
+        assert_eq!(state.current_session_id, None);
+    }
 
     fn endpoint(local_port: u16, remote_ip: &str, remote_port: u16, packet_count: u32) -> CapturedEndpoint {
         CapturedEndpoint {

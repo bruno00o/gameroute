@@ -763,9 +763,6 @@ pub async fn start_manual_monitoring(
 
     let mut detector = GameDetector::new(state.monitoring_state.clone(), game_repo);
 
-    let app_handle_detected = app.clone();
-    let monitoring_state_for_detected = state.monitoring_state.clone();
-
     let on_ended = make_on_game_ended(app.clone(), state.traceroute_service.clone());
     let on_ip = make_on_ip_captured(
         app.clone(),
@@ -773,6 +770,7 @@ pub async fn start_manual_monitoring(
         state.traceroute_service.clone(),
     );
     let on_cap = make_on_capacity_reached(app.clone());
+    let app_when_stopped = app.clone();
 
     if let Some(session_repo) = get_session_repository() {
         let detected_at = game.detected_at.clone();
@@ -797,35 +795,14 @@ pub async fn start_manual_monitoring(
     detector
         .start_manual(
             pid,
-            move |game: DetectedGame| {
-                log::info!(
-                    "Emitting game-detected event for manual game: {}",
-                    game.game_name
-                );
-
-                let state_clone = monitoring_state_for_detected.clone();
-                let game_name = game.game_name.clone();
-                let detected_at = game.detected_at.clone();
-                tokio::spawn(async move {
-                    if let Some(session_repo) = get_session_repository() {
-                        if let Ok(session_id) =
-                            session_repo.insert_session(&game_name, &detected_at).await
-                        {
-                            let mut state_guard = state_clone.write().await;
-                            if state_guard.current_session_id.is_none() {
-                                state_guard.current_session_id = Some(session_id);
-                            }
-                        }
-                    }
-                });
-
-                if let Err(e) = app_handle_detected.emit("game-detected", game) {
-                    log::warn!("Failed to emit game-detected: {}", e);
-                }
-            },
             on_ended,
             on_ip,
             on_cap,
+            move || {
+                if let Err(e) = app_when_stopped.emit("monitoring-changed", ()) {
+                    log::warn!("Failed to emit monitoring-changed: {}", e);
+                }
+            },
         )
         .await;
 
