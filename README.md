@@ -39,12 +39,20 @@ GameRoute is a Windows desktop app that detects running games, captures server c
 2. Run `GameRoute_x.x.x_x64-setup.exe` — the installer requires admin privileges to set up the network capture service
 3. Launch GameRoute
 
+> [!NOTE]
+> The installer isn't signed yet, so Windows may warn you about it. If you see "Windows protected your PC", choose **More info**, then **Run anyway**. The admin prompt that follows shows an unknown publisher. Only download GameRoute from the Releases page above.
+
+### Supported games
+
+- **VALORANT, League of Legends and TFT** are measured best: GameRoute recognises the match server and reads the ping noted by the game
+- **Counter-Strike 2** is measured up to Valve's relay, which hides the match server
+- **Other games** are only measured if they keep a UDP exchange with a server for at least 30 seconds
+
 ### First launch
 
-1. Go to **Games** and click **Scan All** to detect your installed games
-2. Click **Start** in the monitoring widget (sidebar)
-3. Play a game — GameRoute will automatically capture connections and run route tests
-4. Check **Sessions** to see the results
+1. Follow the welcome screens and check the games GameRoute found
+2. Play: the measurement starts by itself when your match connects to its server
+3. Watch it in **Live** during the match, or in **History** afterwards
 
 ## Tech Stack
 
