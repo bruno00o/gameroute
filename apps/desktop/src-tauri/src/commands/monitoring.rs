@@ -694,30 +694,9 @@ pub async fn start_manual_monitoring(
 ) -> Result<(), CommandError> {
     log::info!("Starting manual monitoring for PID {}...", pid);
 
-    {
-        let monitoring_state = state.monitoring_state.read().await;
-        if monitoring_state.is_monitoring {
-            log::info!("Monitoring already active, stopping first to switch to manual mode");
-            drop(monitoring_state);
-
-            {
-                let mut detector_guard = state.detector.write().await;
-                if let Some(ref mut detector) = *detector_guard {
-                    detector.stop().await;
-                }
-                *detector_guard = None;
-            }
-
-            {
-                let mut monitoring_state = state.monitoring_state.write().await;
-                monitoring_state.is_monitoring = false;
-                monitoring_state.is_manual_mode = false;
-                monitoring_state.manual_pid = None;
-                monitoring_state.reset();
-            }
-
-            state.traceroute_service.reset().await;
-        }
+    if state.monitoring_state.read().await.is_monitoring {
+        log::info!("Monitoring already active, stopping first to switch to manual mode");
+        stop_monitoring(app.clone(), state.clone()).await?;
     }
 
     let process_name = platform::get_process_name(pid);

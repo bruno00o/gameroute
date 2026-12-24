@@ -130,7 +130,19 @@ impl GameDetector {
 
                         let games = platform::detect_games_from_processes(&processes, &monitored_games);
 
-                        if let Some(game) = games.first() {
+                        let followed = followed_game(&games, last_detected_pid);
+                        if let Some(event) = leave_closed_game(&state, followed, &mut last_detected_pid).await {
+                            log::info!(
+                                "Game closed: {} (captured {} server IPs, {}s duration)",
+                                event.game_name,
+                                event.server_ip_count,
+                                event.session_duration
+                            );
+                            captured_ip_set.clear();
+                            on_ended(event);
+                        }
+
+                        if let Some(game) = followed {
 
                             let is_new_game = last_detected_pid.map(|pid| pid != game.pid).unwrap_or(true);
 
@@ -243,48 +255,6 @@ impl GameDetector {
                                 // tracking for existing IPs continues normally.
                                 on_ip(ServerIpCapturedEvent::from(&conn));
                             }
-                        } else if last_detected_pid.is_some() {
-
-                            {
-                                let mut state_guard = state.write().await;
-                                state_guard.end_session();
-                            }
-
-                            let (game_ended_event, ip_count) = {
-                                let state_guard = state.read().await;
-                                let session_duration = state_guard.session_duration_seconds().unwrap_or_else(|| {
-                                    log::warn!("Session duration could not be calculated (missing timestamps)");
-                                    0
-                                });
-                                let event = state_guard.current_game.as_ref().map(|game| {
-                                    GameEndedEvent {
-                                        game_name: game.game_name.clone(),
-                                        session_id: state_guard.current_session_id,
-                                        server_ips: state_guard.traced_server_ips.clone(),
-                                        session_duration,
-                                        server_ip_count: state_guard.server_ip_count(),
-                                    }
-                                });
-                                (event, state_guard.traced_server_ips.len())
-                            };
-
-                            if let Some(event) = game_ended_event {
-                                log::info!(
-                                    "Game closed: {} (captured {} server IPs, {}s duration)",
-                                    event.game_name,
-                                    ip_count,
-                                    event.session_duration
-                                );
-                                last_detected_pid = None;
-                                captured_ip_set.clear();
-
-                                on_ended(event);
-
-                                {
-                                    let mut state_guard = state.write().await;
-                                    state_guard.reset();
-                                }
-                            }
                         }
                     }
                 }
@@ -358,35 +328,14 @@ impl GameDetector {
 
                         if !is_running {
 
-                            {
-                                let mut state_guard = state.write().await;
-                                state_guard.end_session();
-                            }
-
-                            let (game_ended_event, ip_count) = {
-                                let state_guard = state.read().await;
-                                let session_duration = state_guard.session_duration_seconds().unwrap_or_else(|| {
-                                    log::warn!("Session duration could not be calculated (missing timestamps)");
-                                    0
-                                });
-                                let event = state_guard.current_game.as_ref().map(|game| {
-                                    GameEndedEvent {
-                                        game_name: game.game_name.clone(),
-                                        session_id: state_guard.current_session_id,
-                                        server_ips: state_guard.traced_server_ips.clone(),
-                                        session_duration,
-                                        server_ip_count: state_guard.server_ip_count(),
-                                    }
-                                });
-                                (event, state_guard.traced_server_ips.len())
-                            };
+                            let game_ended_event = state.write().await.end_game();
 
                             if let Some(event) = game_ended_event {
                                 log::info!(
                                     "Manual process closed: {} (PID: {}, captured {} IPs, {}s duration)",
                                     event.game_name,
                                     pid,
-                                    ip_count,
+                                    event.server_ip_count,
                                     event.session_duration
                                 );
 
@@ -503,6 +452,29 @@ impl GameDetector {
     }
 }
 
+fn followed_game(games: &[DetectedGame], followed_pid: Option<u32>) -> Option<&DetectedGame> {
+    games
+        .iter()
+        .find(|game| Some(game.pid) == followed_pid)
+        .or_else(|| games.first())
+}
+
+async fn leave_closed_game(
+    state: &RwLock<MonitoringState>,
+    followed: Option<&DetectedGame>,
+    followed_pid: &mut Option<u32>,
+) -> Option<GameEndedEvent> {
+    if *followed_pid == followed.map(|game| game.pid) {
+        return None;
+    }
+    followed_pid.take()?;
+
+    let mut state_guard = state.write().await;
+    let event = state_guard.end_game();
+    state_guard.reset();
+    event
+}
+
 /// Capture UDP connections via the privileged capture service.
 ///
 /// This function extracts local UDP ports for the given PIDs and requests
@@ -604,6 +576,63 @@ fn merge_connections(
 mod tests {
     use super::*;
     use crate::db::create_test_pool;
+
+    fn game(name: &str, pid: u32) -> DetectedGame {
+        DetectedGame::new(name.to_string(), pid, None)
+    }
+
+    fn playing(game: &DetectedGame, session_id: i64) -> RwLock<MonitoringState> {
+        RwLock::new(MonitoringState {
+            is_monitoring: true,
+            current_session_id: Some(session_id),
+            current_game: Some(game.clone()),
+            session_started_at: Some("2026-10-08T20:00:00Z".to_string()),
+            ..MonitoringState::default()
+        })
+    }
+
+    #[test]
+    fn the_first_game_is_followed_until_it_closes() {
+        let (valorant, league) = (game("VALORANT", 10), game("League of Legends", 20));
+        let both = [league.clone(), valorant.clone()];
+        let pid = |games: &[DetectedGame], followed| followed_game(games, followed).map(|g| g.pid);
+
+        assert_eq!(pid(&both, None), Some(20));
+        assert_eq!(pid(&both, Some(10)), Some(10));
+        assert_eq!(pid(&[league], Some(10)), Some(20));
+        assert_eq!(pid(&[], Some(10)), None);
+    }
+
+    #[tokio::test]
+    async fn a_session_ends_before_another_game_or_a_restart_opens_one() {
+        let valorant = game("VALORANT", 10);
+        for next in [Some(game("VALORANT", 11)), Some(game("League of Legends", 20)), None] {
+            let state = playing(&valorant, 7);
+            let mut followed_pid = Some(10);
+
+            let event = leave_closed_game(&state, next.as_ref(), &mut followed_pid).await.unwrap();
+
+            assert_eq!(event.session_id, Some(7));
+            assert_eq!(event.game_name, "VALORANT");
+            assert_eq!(followed_pid, None);
+            let state = state.read().await;
+            assert!(state.is_monitoring);
+            assert_eq!(state.current_session_id, None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_session_goes_on_while_its_game_runs() {
+        let valorant = game("VALORANT", 10);
+        let state = playing(&valorant, 7);
+        let mut followed_pid = Some(10);
+
+        let event = leave_closed_game(&state, Some(&valorant), &mut followed_pid).await;
+
+        assert!(event.is_none());
+        assert_eq!(followed_pid, Some(10));
+        assert_eq!(state.read().await.current_session_id, Some(7));
+    }
 
     #[tokio::test]
     async fn monitoring_is_over_once_a_picked_program_closes() {

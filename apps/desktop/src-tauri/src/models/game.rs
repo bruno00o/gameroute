@@ -98,6 +98,21 @@ impl MonitoringState {
         }
     }
 
+    pub fn end_game(&mut self) -> Option<GameEndedEvent> {
+        self.end_session();
+        let session_duration = self.session_duration_seconds().unwrap_or_else(|| {
+            log::warn!("Session duration could not be calculated (missing timestamps)");
+            0
+        });
+        self.current_game.as_ref().map(|game| GameEndedEvent {
+            game_name: game.game_name.clone(),
+            session_id: self.current_session_id,
+            server_ips: self.traced_server_ips.clone(),
+            session_duration,
+            server_ip_count: self.server_ip_count(),
+        })
+    }
+
     pub fn server_ip_count(&self) -> u32 {
         self.traced_server_ips.len() as u32
     }
