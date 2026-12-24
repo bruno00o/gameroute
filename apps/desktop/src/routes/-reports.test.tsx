@@ -121,6 +121,14 @@ describe('Reports', () => {
     expect(screen.getByText('Matches selected: 1')).toBeInTheDocument()
   })
 
+  it('asks which matches first, then who the report is for', async () => {
+    renderPage()
+
+    await screen.findByRole('checkbox', { name: /match 2/ })
+    const questions = screen.getAllByRole('heading', { level: 2 }).map(title => title.textContent)
+    expect(questions.slice(0, 3)).toEqual(['Which matches?', 'Who is it for?', 'Content'])
+  })
+
   it('adds the matches without problem on request, with one ticked to compare', async () => {
     const user = userEvent.setup()
     renderPage()

@@ -334,16 +334,6 @@ function ReportsPage() {
       ) : (
         <div className="flex flex-wrap items-start gap-6 px-4 pt-5 pb-6 sm:px-6">
           <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-5">
-            <Field label={m.report_recipient_label()} hint={m.report_recipient_hint()}>
-              <Segmented
-                label={m.report_recipient_label()}
-                options={recipientOptions}
-                value={recipient}
-                onValueChange={setRecipient}
-                className="max-w-full flex-wrap"
-              />
-            </Field>
-
             <Field
               label={m.report_matches_label()}
               aside={
@@ -395,6 +385,16 @@ function ReportsPage() {
                   ))}
                 </ul>
               )}
+            </Field>
+
+            <Field label={m.report_recipient_label()} hint={m.report_recipient_hint()}>
+              <Segmented
+                label={m.report_recipient_label()}
+                options={recipientOptions}
+                value={recipient}
+                onValueChange={setRecipient}
+                className="max-w-full flex-wrap"
+              />
             </Field>
 
             <Field label={m.report_content_label()}>
