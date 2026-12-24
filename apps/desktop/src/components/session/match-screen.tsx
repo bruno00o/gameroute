@@ -243,7 +243,7 @@ function StatusReason({
           aria-label={m.match_why_thresholds()}
           className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2"
         >
-          {thresholdRules(thresholds, usualPing(trace)).map(({ level, rule }) => {
+          {thresholdRules(thresholds, { usual: usualPing(trace), live }).map(({ level, rule }) => {
             const current = match.status === level
             return (
               <div key={level} data-current={current || undefined} className="contents">

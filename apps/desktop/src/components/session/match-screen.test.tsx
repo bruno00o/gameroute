@@ -235,6 +235,34 @@ describe('MatchScreen', () => {
       'loss ≥ 5%, ping ≥ 150 ms',
     ])
     expect(why.querySelector('[data-current]')).toBeNull()
+    expect(why).not.toHaveTextContent('jitter')
+  })
+
+  it('gives the jitter thresholds of a match watched live', () => {
+    const jitter = recapIncident({
+      status: 'critical',
+      cause: 'jitter',
+      lossPct: 0,
+      jitterMs: 34.2,
+    })
+    renderMatch(2, {
+      matches: sessionMatches().map(match =>
+        match.number === 2
+          ? { ...match, status: 'critical', liveLossPct: 0, incidents: [jitter] }
+          : match
+      ),
+    })
+
+    const why = region('Why this status')
+    expect(why).toHaveTextContent('jitter 34.2 ms')
+    expect(why).toHaveTextContent('loss and jitter (an uneven ping) are measured throughout')
+    const rules = within(why).getAllByRole('definition')
+    expect(rules.map(rule => rule.textContent?.replace(/\s+/g, ' '))).toEqual([
+      'loss ≥ 0.5%, ping ≥ 60 ms, jitter ≥ 8 ms',
+      'loss ≥ 2%, ping ≥ 100 ms, jitter ≥ 15 ms',
+      'loss ≥ 5%, ping ≥ 150 ms, jitter ≥ 30 ms',
+    ])
+    expect(why.querySelector('[data-current]')).toHaveTextContent('Critical')
   })
 
   it('names the threshold a lossy match went past', () => {

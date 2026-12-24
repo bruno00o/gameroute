@@ -299,16 +299,20 @@ export function formatUsualPing(trace: PingMeasure): string | null {
 
 export function thresholdRules(
   thresholds: SeverityThresholds,
-  usual: number | null = null
+  { usual, live }: { usual: number | null; live: boolean }
 ): { level: ThresholdLevel; rule: string }[] {
   return LEVELS.map(level => {
-    const loss = formatLoss(thresholds[level].lossPct)
+    const { lossPct, rttMs, overBaselineMs, jitterMs } = thresholds[level]
+    const loss = formatLoss(lossPct)
+    const rule =
+      usual == null
+        ? m.match_why_rule({ loss, ping: formatRouteMs(rttMs) })
+        : m.match_why_rule_usual({ loss, over: formatRouteMs(overBaselineMs) })
     return {
       level,
-      rule:
-        usual == null
-          ? m.match_why_rule({ loss, ping: formatRouteMs(thresholds[level].rttMs) })
-          : m.match_why_rule_usual({ loss, over: formatRouteMs(thresholds[level].overBaselineMs) }),
+      rule: live
+        ? m.match_why_rule_jitter({ rule, jitter: formatMs(jitterMs, { digits: 0 }) })
+        : rule,
     }
   })
 }
