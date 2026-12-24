@@ -63,7 +63,7 @@ describe('reportText', () => {
       Measurement limits
       Each figure comes from one trace per server (3 probes per hop) started during the session, not from continuous measurement. Ping is the round trip to the last responding router; jitter is the spread of the 3 probes.
       “≥” marks a lower bound. The servers of Riot Games do not answer probes: the measurement of the route stops at the last responding router (hop 3, RETN).
-      A loss is counted only if every responding router, from one point of the route to the last, drops at least 10% of the probes. The loss of a single router is not counted.
+      A loss is counted only if every responding router, from one point of the route to the last, loses at least two probes. The loss of a single router is not counted.
 
       Local context
       Measured from the player's computer, on Windows, with GameRoute.
@@ -134,7 +134,7 @@ describe('reportText', () => {
       Limites de la mesure
       Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
       « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins 10 % des sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
 
       Contexte local
       Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
@@ -174,7 +174,7 @@ describe('reportText', () => {
       Límites de la medición
       Cada cifra viene de una traza por servidor (3 sondeos por salto) lanzada durante la sesión, no de una medición continua. El ping es la ida y vuelta hasta el último router que responde; el jitter es la diferencia entre los 3 sondeos.
       «≥» indica un valor mínimo. Los servidores de Riot Games no responden a los sondeos: la medición de la ruta se detiene en el último router que responde (salto 3, RETN).
-      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos 10 % de los sondeos. La pérdida de un router aislado no se cuenta.
+      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos dos sondeos. La pérdida de un router aislado no se cuenta.
 
       Contexto local
       Medido desde el ordenador del jugador, en Windows, con GameRoute.
@@ -235,7 +235,7 @@ describe('reportText', () => {
       Each figure comes from one trace per server (3 probes per hop) started during the session, not from continuous measurement. Ping is the round trip to the last responding router; jitter is the spread of the 3 probes.
       “≥” marks a lower bound. The servers of Riot Games do not answer probes: the measurement of the route stops at the last responding router (hop 6, RETN; hop 3, RETN).
       A router that does not answer pings, or ignores some of them, is common: these hops are marked “normal” and do not count as loss.
-      A loss is counted only if every responding router, from one point of the route to the last, drops at least 10% of the probes. The loss of a single router is not counted.
+      A loss is counted only if every responding router, from one point of the route to the last, loses at least two probes. The loss of a single router is not counted.
 
       Local context
       Measured from the player's computer, on Windows, with GameRoute.
@@ -296,7 +296,7 @@ describe('reportText', () => {
       Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
       « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 6, RETN; saut 3, RETN).
       Un routeur qui ne répond pas aux pings, ou qui en ignore une partie, est courant : ces sauts sont marqués « normal » et ne comptent pas comme une perte.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins 10 % des sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
 
       Contexte local
       Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
@@ -357,7 +357,7 @@ describe('reportText', () => {
       Cada cifra viene de una traza por servidor (3 sondeos por salto) lanzada durante la sesión, no de una medición continua. El ping es la ida y vuelta hasta el último router que responde; el jitter es la diferencia entre los 3 sondeos.
       «≥» indica un valor mínimo. Los servidores de Riot Games no responden a los sondeos: la medición de la ruta se detiene en el último router que responde (salto 6, RETN; salto 3, RETN).
       Es habitual que un router no responda a los pings, o ignore parte de ellos: esos saltos se marcan «normal» y no cuentan como pérdida.
-      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos 10 % de los sondeos. La pérdida de un router aislado no se cuenta.
+      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos dos sondeos. La pérdida de un router aislado no se cuenta.
 
       Contexto local
       Medido desde el ordenador del jugador, en Windows, con GameRoute.
@@ -392,7 +392,7 @@ describe('reportText', () => {
 
       Measurement limits
       Each figure comes from one trace per server (3 probes per hop) started during the session, not from continuous measurement. Ping is the round trip to the last responding router; jitter is the spread of the 3 probes.
-      A loss is counted only if every responding router, from one point of the route to the last, drops at least 10% of the probes. The loss of a single router is not counted.
+      A loss is counted only if every responding router, from one point of the route to the last, loses at least two probes. The loss of a single router is not counted.
 
       Local context
       Measured from the player's computer, on Windows, with GameRoute.
@@ -427,7 +427,7 @@ describe('reportText', () => {
 
       Limites de la mesure
       Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins 10 % des sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
 
       Contexte local
       Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
@@ -462,7 +462,7 @@ describe('reportText', () => {
 
       Límites de la medición
       Cada cifra viene de una traza por servidor (3 sondeos por salto) lanzada durante la sesión, no de una medición continua. El ping es la ida y vuelta hasta el último router que responde; el jitter es la diferencia entre los 3 sondeos.
-      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos 10 % de los sondeos. La pérdida de un router aislado no se cuenta.
+      Una pérdida solo se cuenta si cada router que responde, desde un punto de la ruta hasta el último, pierde al menos dos sondeos. La pérdida de un router aislado no se cuenta.
 
       Contexto local
       Medido desde el ordenador del jugador, en Windows, con GameRoute.
@@ -599,7 +599,7 @@ describe('reportText with a ping measured by the game', () => {
       The route, the hops and the persistent loss come from one trace per server (3 probes per hop) started during the session, not from continuous measurement. Without a measurement from the game, ping is the round trip to the last responding router and jitter is the spread of the 3 probes.
       “≥” marks a lower bound. The servers of Riot Games do not answer probes: the measurement of the route stops at the last responding router (hop 3, RETN).
       A router that does not answer pings, or ignores some of them, is common: these hops are marked “normal” and do not count as loss.
-      A loss is counted only if every responding router, from one point of the route to the last, drops at least 10% of the probes. The loss of a single router is not counted.
+      A loss is counted only if every responding router, from one point of the route to the last, loses at least two probes. The loss of a single router is not counted.
 
       Local context
       Measured from the player's computer, on Windows, with GameRoute.
@@ -644,7 +644,7 @@ describe('reportText with a ping measured by the game', () => {
       La route, les sauts et la perte persistante viennent d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Sans mesure du jeu, le ping est l'aller-retour jusqu'au dernier routeur qui répond et la gigue l'écart entre les 3 sondes.
       « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
       Un routeur qui ne répond pas aux pings, ou qui en ignore une partie, est courant : ces sauts sont marqués « normal » et ne comptent pas comme une perte.
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins 10 % des sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
 
       Contexte local
       Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.
@@ -682,7 +682,7 @@ describe('reportText with a ping measured by the game', () => {
       Each figure comes from one trace per server (3 probes per hop) started during the session, not from continuous measurement. Ping is the round trip to the last responding router; jitter is the spread of the 3 probes.
       Per-region pings measured by VALORANT before the match are context: they do not measure the match.
       “≥” marks a lower bound. The servers of Riot Games do not answer probes: the measurement of the route stops at the last responding router (hop 3, RETN).
-      A loss is counted only if every responding router, from one point of the route to the last, drops at least 10% of the probes. The loss of a single router is not counted.
+      A loss is counted only if every responding router, from one point of the route to the last, loses at least two probes. The loss of a single router is not counted.
 
       Local context
       Measured from the player's computer, on Windows, with GameRoute.
@@ -713,7 +713,7 @@ describe('reportText with a ping measured by the game', () => {
       Chaque chiffre vient d'une trace par serveur (3 sondes par saut) lancée pendant la session, pas d'une mesure continue. Le ping est l'aller-retour jusqu'au dernier routeur qui répond ; la gigue est l'écart entre les 3 sondes.
       Les pings par région mesurés par VALORANT avant la partie sont du contexte : ils ne mesurent pas la partie.
       « ≥ » indique une valeur minimale. Les serveurs de Riot Games ne répondent pas aux sondes : la mesure de la route s'arrête au dernier routeur qui répond (saut 3, RETN).
-      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins 10 % des sondes. La perte d'un routeur isolé n'est pas comptée.
+      Une perte n'est retenue que si chaque routeur qui répond, d'un point de la route jusqu'au dernier, perd au moins deux sondes. La perte d'un routeur isolé n'est pas comptée.
 
       Contexte local
       Mesures faites depuis l'ordinateur du joueur, sous Windows, avec GameRoute.

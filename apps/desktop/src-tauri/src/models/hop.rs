@@ -84,6 +84,7 @@ pub trait ProbedHop {
     fn ip(&self) -> Option<&str>;
     fn responded(&self) -> bool;
     fn loss_pct(&self) -> f64;
+    fn lost_probes(&self) -> u32;
     fn rtt_avg(&self) -> Option<f64>;
     fn rtt_range(&self) -> Option<(f64, f64)>;
 }
@@ -99,6 +100,10 @@ impl ProbedHop for HopResult {
 
     fn loss_pct(&self) -> f64 {
         self.packet_loss()
+    }
+
+    fn lost_probes(&self) -> u32 {
+        self.timeout_count
     }
 
     fn rtt_avg(&self) -> Option<f64> {

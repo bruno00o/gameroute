@@ -52,8 +52,11 @@ pub const CDN_ASNS: &[u32] = &[
 /// hop to count as jittery.
 pub const LATENCY_SPIKE_THRESHOLD: f64 = 50.0;
 
-/// Minimum packet loss percentage for a hop to count as lossy.
-pub const PACKET_LOSS_THRESHOLD: f64 = 10.0;
+pub const TRACE_MIN_LOST_PROBES: u32 = 2;
+
+pub const TRACERT_PROBES_PER_HOP: u32 = 3;
+
+pub const TRACE_SERVICE_PROBES_PER_HOP: u32 = 10;
 
 // ── Severity ────────────────────────────────────────────────────────────────
 

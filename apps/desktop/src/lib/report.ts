@@ -30,8 +30,6 @@ import {
 import { shortOperatorName } from '@/lib/operators'
 import { lastRespondingHop, segmentAt, segmentName } from '@/lib/route'
 
-export const PERSISTENT_LOSS_MIN_PCT = 10
-
 export type ReportRecipient = 'isp' | 'publisher' | 'forum'
 
 export type ReportSource = {
@@ -685,8 +683,7 @@ export function reportDocument(sources: ReportSource[], options: ReportOptions):
     )
   )
   if (options.hops && hasQuietHops) limits.push(m.report_limit_silent({}, tr))
-  const min = formatPercent(PERSISTENT_LOSS_MIN_PCT, { locale })
-  limits.push(anyLive ? m.report_limit_loss_trace({ min }, tr) : m.report_limit_loss({ min }, tr))
+  limits.push(anyLive ? m.report_limit_loss_trace({}, tr) : m.report_limit_loss({}, tr))
 
   document.context.lines.push(
     m.report_context_vantage({}, tr),

@@ -562,7 +562,7 @@ mod tests {
     async fn session_list_pages_carry_network_status_and_totals() {
         let list = Listing::new().await;
         let lagging = list
-            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 33.3)))
+            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 66.7)))
             .await;
         let smooth = list
             .session("League of Legends", 12, Some(("162.249.75.1", 31.0, 0.0)))
@@ -599,7 +599,7 @@ mod tests {
     async fn session_list_keeps_only_sessions_to_review() {
         let list = Listing::new().await;
         let lagging = list
-            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 33.3)))
+            .session("VALORANT", 13, Some(("162.249.72.5", 18.0, 66.7)))
             .await;
         list.session("League of Legends", 12, Some(("162.249.75.1", 31.0, 0.0)))
             .await;

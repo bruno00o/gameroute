@@ -1013,7 +1013,7 @@ mod tests {
             .await;
         session.trace(RIOT, 30, &route_to_silent_riot()).await;
         session
-            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 33.3))
+            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 66.7))
             .await;
 
         let summary = summarize(&session.matches().await);
@@ -1156,7 +1156,7 @@ mod tests {
         rate_limited[1].packet_loss = Some(66.7);
         session.trace(RIOT, 30, &rate_limited).await;
         session
-            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 33.3))
+            .trace(RIOT_PARIS, 1930, &route_to(RIOT_PARIS, 18.0, 66.7))
             .await;
 
         let matches = session.matches().await;
@@ -1165,7 +1165,7 @@ mod tests {
         assert_eq!(first.trace.as_ref().unwrap().loss_pct, Some(0.0));
         assert_eq!(first.status, Severity::Ok);
         let second = &matches[1].flow;
-        assert_eq!(second.trace.as_ref().unwrap().loss_pct, Some(33.3));
+        assert_eq!(second.trace.as_ref().unwrap().loss_pct, Some(66.7));
         assert_eq!(second.status, Severity::Critical);
     }
 }

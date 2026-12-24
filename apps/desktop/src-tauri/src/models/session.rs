@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::config::{TRACERT_PROBES_PER_HOP, TRACE_SERVICE_PROBES_PER_HOP};
+
 use super::hop::ProbedHop;
 use super::insights::UsualPing;
 use super::live_probe::{AccessMeasure, RegionEstimate};
@@ -233,6 +235,14 @@ impl ProbedHop for DbHop {
 
     fn loss_pct(&self) -> f64 {
         self.packet_loss.unwrap_or(0.0)
+    }
+
+    fn lost_probes(&self) -> u32 {
+        let sent = match self.source.as_deref() {
+            None | Some("ICMP") => TRACERT_PROBES_PER_HOP,
+            Some(_) => TRACE_SERVICE_PROBES_PER_HOP,
+        };
+        (self.loss_pct() * f64::from(sent) / 100.0).round() as u32
     }
 
     fn rtt_avg(&self) -> Option<f64> {

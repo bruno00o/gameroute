@@ -1133,7 +1133,7 @@ mod tests {
         period(&pool, 1, RIOT, 7036, (0, 1800)).await;
         period(&pool, 1, RIOT, 7040, (3600, 5400)).await;
         let lossy = |n: i32, ip: &str| HopData {
-            packet_loss: Some(33.3),
+            packet_loss: Some(66.7),
             ..hop(n, ip, 5.0)
         };
         let hops = [
@@ -1155,7 +1155,7 @@ mod tests {
         let history = live_history(&pool).await;
         let matches = &history.sessions[&1].matches;
         assert_eq!(matches[0].flow.live_loss_pct, None);
-        assert_eq!(matches[0].flow.loss_pct(), Some(33.3));
+        assert_eq!(matches[0].flow.loss_pct(), Some(66.7));
         assert_eq!(matches[0].flow.status, Severity::Critical);
         assert_eq!(matches[1].flow.live_loss_pct, Some(0.3));
         assert_eq!(matches[1].flow.loss_pct(), Some(0.3));
