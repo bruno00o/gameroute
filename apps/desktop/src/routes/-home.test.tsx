@@ -57,7 +57,6 @@ const routeTree = rootRoute.addChildren([
   stub('/sessions'),
   stub('/sessions/$id'),
   stub('/sessions/$id/matches/$n'),
-  stub('/sessions/$id/matches/$n/recap'),
 ])
 
 function basis(atDestination: boolean): PingBasis {
@@ -380,17 +379,15 @@ describe('Home', () => {
       ])
     }
 
-    it('points to the summary of the match that just ended', async () => {
+    it('points to the match that just ended', async () => {
       recentSession(10)
       const user = userEvent.setup()
       const router = renderHome()
 
       expect(await screen.findByText(/Match 3 of VALORANT ended at/)).toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'View the summary' }))
+      await user.click(screen.getByRole('button', { name: 'View the match' }))
 
-      await waitFor(() =>
-        expect(router.state.location.pathname).toBe('/sessions/1/matches/3/recap')
-      )
+      await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/1/matches/3'))
     })
 
     it('says nothing once the match is old', async () => {

@@ -6,10 +6,9 @@ import type {
   PingBasis,
   RecapPoint,
   SessionMatch,
-  Severity,
 } from '@/types/backend'
-import { formatDuration, formatElapsed, formatMs, formatNumber } from '@/lib/format'
-import { formatLoss, incidentWhere, severityRank } from '@/lib/matches'
+import { formatElapsed, formatMs, formatNumber } from '@/lib/format'
+import { formatLoss } from '@/lib/matches'
 import { formatRouteMs, segmentAt, segmentName, zoneLabel } from '@/lib/route'
 
 const RECENT_MATCH_MS = 60 * 60_000
@@ -53,63 +52,6 @@ export function incidentValues(incident: MatchIncident): string {
     parts.push(m.recap_value_jitter({ value: formatMs(incident.jitterMs) }))
   }
   return parts.join(', ')
-}
-
-export function longestIncident(recap: MatchRecap): MatchIncident | null {
-  return recap.incidents.reduce<MatchIncident | null>(
-    (best, incident) =>
-      !best || incidentSecs(incident, recap) > incidentSecs(best, recap) ? incident : best,
-    null
-  )
-}
-
-export function recapStatus(recap: MatchRecap): Severity {
-  if (recap.points.length === 0) return 'unmeasured'
-  return recap.incidents.reduce<Severity>(
-    (worst, incident) =>
-      severityRank(incident.status) > severityRank(worst) ? incident.status : worst,
-    'ok'
-  )
-}
-
-function pingPart(point: RecapPoint): string | null {
-  if (point.pingMs == null) return null
-  const ping = formatRouteMs(point.pingMs, point.atLeast)
-  if (point.point === 'game') return m.recap_title_game({ ping })
-  if (point.basis.atDestination || point.basis.measuredHop == null) {
-    return m.recap_title_server({ ping })
-  }
-  return m.recap_title_floor({ ping, hop: String(point.basis.measuredHop) })
-}
-
-function lossPart(recap: MatchRecap, point: RecapPoint): string | null {
-  const loss =
-    point.lossPct ?? recap.points.find(other => other.lossPct != null && other.sent > 0)?.lossPct
-  return loss == null ? null : m.recap_title_loss({ loss: formatLoss(loss) })
-}
-
-function incidentPart(recap: MatchRecap): string {
-  const longest = longestIncident(recap)
-  if (!longest) return m.recap_title_no_incident()
-  const where = incidentWhere(longest)
-  const params = {
-    duration: formatDuration(incidentSecs(longest, recap)),
-    where: where ? ` ${where}` : '',
-    at: formatAt(recap, longest.startedAt),
-  }
-  return recap.incidents.length === 1
-    ? m.recap_title_incident_one(params)
-    : m.recap_title_incident_other({ ...params, count: String(recap.incidents.length) })
-}
-
-export function recapHeadline(recap: MatchRecap): string {
-  const point = hasRecap(recap) ? (primaryPoint(recap) ?? recap.points[0]) : null
-  if (!point) return m.recap_title_unmeasured()
-  const parts = [pingPart(point), lossPart(recap, point), incidentPart(recap)].filter(
-    (part): part is string => part != null
-  )
-  const [first, ...rest] = parts
-  return [first.charAt(0).toLocaleUpperCase() + first.slice(1), ...rest].join(', ')
 }
 
 export function pointLabel(point: RecapPoint, route?: OperatorRoute | null): string {

@@ -22,6 +22,7 @@ import {
   formatLoss,
   matchMeasure,
   matchReason,
+  matchVerdict,
   measuresNote,
   pingSourceNote,
   regionPingsText,
@@ -279,6 +280,134 @@ describe('match watched live', () => {
     const text = generateSessionExport(sessionDetail(), matches)
     expect(text).toContain('loss during the match 5.6% (1 probe per second)')
     expect(text).toContain('critical incident from')
+  })
+})
+
+describe('matchVerdict', () => {
+  const traceroutes = sessionDetail().traceroutes
+  const first = (overrides: Partial<SessionMatch>): SessionMatch => ({
+    ...sessionMatches()[0],
+    ...overrides,
+  })
+  const second = (overrides: Partial<SessionMatch>): SessionMatch => ({
+    ...sessionMatches()[1],
+    ...overrides,
+  })
+
+  it('states the measured ping, the loss and the incidents of a healthy match', () => {
+    const usual = { medianMs: 12.4, sampleCount: 20 }
+    const game = {
+      measuredAt: at(15, 45, 10),
+      sampleCount: 38,
+      pingMs: 13.2,
+      jitterMs: 2.3,
+      lossPct: 0.4,
+      packetsLost: 3,
+      usual,
+    }
+
+    expect(matchVerdict(first({ game, liveLossPct: 0.4 }), traceroutes, thresholds())).toEqual({
+      status: 'ok',
+      title: `13${NB}ms measured by the game, 0.4% loss, no incident`,
+      sentences: [`The usual ping on this server is 12${NB}ms.`],
+      advice: null,
+      zone: null,
+      zones: null,
+    })
+  })
+
+  it('keeps the lower bound of a silent server and never claims it was watched', () => {
+    const verdict = matchVerdict(first({}), traceroutes, thresholds())
+
+    expect(verdict.title).toBe(`≥${NB}18${NB}ms up to hop 3, no loss`)
+    expect(verdict.sentences).toEqual([
+      "The server doesn't answer pings, which is normal: measured up to hop 3 (RETN).",
+    ])
+  })
+
+  it('names the worst incident, its place in the match and what to do', () => {
+    const incidents = [
+      recapIncident({ id: 1, status: 'watch', cause: 'jitter', jitterMs: 9 }),
+      recapIncident({ id: 2, status: 'critical', lossPct: 10.1 }),
+    ]
+    const verdict = matchVerdict(
+      second({ status: 'critical', incidents, liveLossPct: 1.3 }),
+      traceroutes,
+      thresholds()
+    )
+
+    expect(verdict.title).toBe(`10% loss at your ISP for 40${NB}s`)
+    expect(verdict.sentences).toEqual([
+      `It is the worst of the 2 incidents of the match, 12${NB}min 31${NB}s after the start.`,
+    ])
+    expect(verdict.advice).toContain('send your ISP a report')
+    expect(verdict.zones!.isp).toMatchObject({ status: 'critical', note: '10% loss' })
+  })
+
+  it('advises on jitter too and says where it was found', () => {
+    const incidents = [
+      recapIncident({ status: 'watch', cause: 'jitter', jitterMs: 11.3, zone: 'home' }),
+    ]
+    const verdict = matchVerdict(second({ status: 'watch', incidents }), traceroutes, thresholds())
+
+    expect(verdict.title).toBe(`11.3${NB}ms jitter for 40${NB}s`)
+    expect(verdict.sentences[0]).toBe(
+      `It is the only incident of the match, at your home, 12${NB}min 31${NB}s after the start.`
+    )
+    expect(verdict.advice).toContain('Ethernet cable')
+    expect(verdict.zone).toBe('home')
+  })
+
+  it('admits when an incident could not be located', () => {
+    const incidents = [recapIncident({ zone: 'unlocated' })]
+    const verdict = matchVerdict(
+      second({ status: 'degraded', incidents }),
+      traceroutes,
+      thresholds()
+    )
+
+    expect(verdict.sentences[1]).toBe("The measurements don't say where it comes from.")
+    expect(verdict).toMatchObject({ advice: null, zone: null, zones: null })
+  })
+
+  it('reports an incident even when no trace answered', () => {
+    const match = second({ status: 'degraded', trace: null, incidents: [recapIncident()] })
+
+    expect(matchVerdict(match, [], thresholds()).title).toBe(`4% loss at your ISP for 40${NB}s`)
+  })
+
+  it('blames the zone where the loss of the trace starts', () => {
+    const route = riotRoute('critical')
+    const verdict = matchVerdict(
+      first({ status: 'critical', trace: measure({ lossPct: 9 }) }),
+      [trace(11, RIOT, at(15, 45, 41), route)],
+      thresholds()
+    )
+
+    expect(verdict.title).toBe('9% loss at RETN')
+    expect(verdict.sentences).toEqual(['The loss starts on the transit and carries on to hop 3.'])
+    expect(verdict.advice).toContain('it picks the transit')
+    expect(verdict.zone).toBe('transit')
+  })
+
+  it('compares a high ping with the usual one', () => {
+    const usual = { medianMs: 4.3, sampleCount: 20 }
+    const verdict = matchVerdict(
+      first({ status: 'watch', trace: measure({ pingMs: 44, usual }) }),
+      traceroutes,
+      thresholds()
+    )
+
+    expect(verdict.title).toBe(`Ping ≥${NB}44${NB}ms against ≥${NB}4.3${NB}ms usually`)
+    expect(verdict.sentences[0]).toBe(`RETN adds the most: +14${NB}ms.`)
+    expect(verdict.advice).toBeNull()
+  })
+
+  it('waits for the measurement while the session runs', () => {
+    const [, , third] = sessionMatches()
+
+    expect(matchVerdict(third, [], thresholds(), true).title).toBe('Match 3 is not measured yet')
+    expect(matchVerdict(third, [], thresholds()).title).toBe('Match 3 could not be measured')
   })
 })
 

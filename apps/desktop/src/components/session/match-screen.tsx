@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react'
 
 import * as m from '@/paraglide/messages'
@@ -18,6 +18,7 @@ import {
   formatLoss,
   formatUsualPing,
   matchMeasure,
+  matchVerdict,
   measuresNote,
   measuredPoint,
   pingSourceNote,
@@ -30,18 +31,20 @@ import {
   usualPing,
   type TraceTiming,
 } from '@/lib/matches'
-import { hasRecap } from '@/lib/recap'
+import { hasRecap, primaryPoint } from '@/lib/recap'
 import { directPeering, formatRouteMs, hopCount } from '@/lib/route'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/empty-state'
 import { Fact, FactRow } from '@/components/fact-row'
 import { Panel } from '@/components/panel'
 import { HopList } from '@/components/route/hop-list'
 import { RouteMap } from '@/components/route/route-map'
 import { RouteStrip } from '@/components/route/route-strip'
-import { RecapTimelinePanel } from '@/components/session/recap-panels'
+import { RecapFacts, RecapPointsPanel, RecapTimelinePanel } from '@/components/session/recap-panels'
 import { SessionHeader } from '@/components/session/session-screen'
+import { Verdict } from '@/components/session/verdict'
 import { StatusPill } from '@/components/status/status-pill'
 
 type MatchScreenProps = {
@@ -51,8 +54,9 @@ type MatchScreenProps = {
   thresholds?: SeverityThresholds | null
   detailed?: boolean
   recap?: MatchRecap | null
+  recapPending?: boolean
   onSelectMatch?: (match: SessionMatch) => void
-  onOpenRecap?: () => void
+  onPrepareReport?: () => void
 }
 
 const IGNORED_TARGETS =
@@ -92,40 +96,23 @@ function MatchFacts({
   traceroute,
   timing,
   detailed,
-  pending,
   context,
 }: {
   match: SessionMatch
   traceroute: TracerouteWithHops | undefined
   timing: TraceTiming | null
   detailed: boolean
-  pending: boolean
   context: string | null
 }) {
   const regions = context && (
-    <p data-slot="region-pings" className="text-label text-muted-foreground mt-3">
+    <p data-slot="region-pings" className="text-label text-muted-foreground not-first:mt-3">
       {context}
     </p>
   )
   const trace = matchMeasure(match)
-  const number = String(match.number)
 
   if (trace?.pingMs == null) {
-    return (
-      <Panel label={m.match_measures()}>
-        <EmptyState
-          compact
-          title={
-            pending
-              ? m.verdict_title_pending_one({ number })
-              : m.verdict_title_unmeasured_one({ number })
-          }
-        >
-          {pending ? m.verdict_pending_body() : m.verdict_unmeasured_body()}
-        </EmptyState>
-        {regions}
-      </Panel>
-    )
+    return regions && <Panel label={m.match_measures()}>{regions}</Panel>
   }
 
   const worst = traceroute?.hops.find(hop => hop.hopNumber === trace.measuredHop)?.latencyMax
@@ -344,8 +331,9 @@ function MatchScreen({
   thresholds,
   detailed = false,
   recap,
+  recapPending = false,
   onSelectMatch,
-  onOpenRecap,
+  onPrepareReport,
 }: MatchScreenProps) {
   const index = matches.findIndex(item => item.periodId === match.periodId)
   const previous = index > 0 ? matches[index - 1] : undefined
@@ -354,6 +342,11 @@ function MatchScreen({
 
   const traceroute = traceOf(match, detail.traceroutes)
   const timing = traceTiming(match, matches, detail.endedAt)
+  const context = regionPingsText(match, detail.gameName)
+  const verdict = useMemo(
+    () => matchVerdict(match, detail.traceroutes, thresholds, detail.endedAt === null),
+    [match, detail.traceroutes, detail.endedAt, thresholds]
+  )
   const title = `${m.match_title({ number: String(match.number) })}, ${formatClock(match.startedAt)} → ${formatClock(match.endedAt)}`
 
   return (
@@ -364,9 +357,9 @@ function MatchScreen({
         actions={
           <>
             <StatusPill status={match.status} />
-            {onOpenRecap && hasRecap(recap) && (
-              <Button size="sm" variant="secondary" onClick={onOpenRecap}>
-                {m.recap_open()}
+            {onPrepareReport && (
+              <Button size="sm" variant="secondary" onClick={onPrepareReport}>
+                {m.report_session_action()}
               </Button>
             )}
             {onSelectMatch && (
@@ -399,25 +392,41 @@ function MatchScreen({
         }
       />
       <div className="flex flex-col gap-4 px-4 pt-5 pb-6 sm:px-6">
-        <MatchFacts
-          match={match}
-          traceroute={traceroute}
-          timing={timing}
-          detailed={detailed}
-          pending={detail.endedAt === null && !matchMeasure(match)}
-          context={regionPingsText(match, detail.gameName)}
-        />
-        {hasRecap(recap) && <RecapTimelinePanel recap={recap} />}
+        <Verdict
+          status={verdict.status}
+          title={verdict.title}
+          zone={verdict.zone}
+          zones={verdict.zones}
+          advice={verdict.advice}
+        >
+          {verdict.sentences.length > 0 ? verdict.sentences.join(' ') : null}
+        </Verdict>
+        {recapPending ? (
+          <Skeleton data-slot="timeline-pending" className="h-56 w-full" />
+        ) : (
+          hasRecap(recap) && <RecapTimelinePanel recap={recap} />
+        )}
         <div className="flex flex-wrap items-start gap-4">
-          <MatchRoute
-            className="flex-[999_1_520px]"
-            match={match}
-            traceroute={traceroute}
-            timing={timing}
-            detailed={detailed}
-          />
+          <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4">
+            <MatchRoute match={match} traceroute={traceroute} timing={timing} detailed={detailed} />
+            {hasRecap(recap) && primaryPoint(recap) ? (
+              <Panel label={m.match_measures()}>
+                <RecapFacts recap={recap} match={match} route={traceroute?.route} />
+              </Panel>
+            ) : (
+              <MatchFacts
+                match={match}
+                traceroute={traceroute}
+                timing={timing}
+                detailed={detailed}
+                context={hasRecap(recap) ? null : context}
+              />
+            )}
+            {hasRecap(recap) && (
+              <RecapPointsPanel recap={recap} route={traceroute?.route} context={context} />
+            )}
+          </div>
           <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-            <StatusReason match={match} thresholds={thresholds} />
             {match.voice && (
               <VoicePanel
                 voice={match.voice}
@@ -427,6 +436,7 @@ function MatchScreen({
               />
             )}
             <ServerPanel match={match} detailed={detailed} />
+            <StatusReason match={match} thresholds={thresholds} />
           </div>
         </div>
       </div>

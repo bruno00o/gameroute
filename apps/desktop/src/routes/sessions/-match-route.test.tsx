@@ -6,6 +6,7 @@ import {
   RouterProvider,
   createMemoryHistory,
   createRootRoute,
+  createRoute,
   createRouter,
 } from '@tanstack/react-router'
 
@@ -19,7 +20,6 @@ import {
 import { matchRecap, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
 import { Route as SessionRoute } from './$id'
 import { Route as MatchRoute } from './$id.matches.$n'
-import { Route as RecapRoute } from './$id.matches.$n_.recap'
 
 vi.mock('@/lib/tauri', () => ({
   getMatchRecap: vi.fn(),
@@ -45,12 +45,8 @@ const matchRoute = MatchRoute.update({
   path: '/matches/$n',
   getParentRoute: () => sessionRoute,
 } as never)
-const recapRoute = RecapRoute.update({
-  id: '/matches/$n/recap',
-  path: '/matches/$n/recap',
-  getParentRoute: () => sessionRoute,
-} as never)
-const routeTree = rootRoute.addChildren([sessionRoute.addChildren([matchRoute, recapRoute])])
+const reportsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/reports' })
+const routeTree = rootRoute.addChildren([sessionRoute.addChildren([matchRoute]), reportsRoute])
 
 function renderAt(url: string) {
   const router = createRouter({
@@ -153,17 +149,25 @@ describe('Match route', () => {
 
     await screen.findByRole('heading', { level: 1 })
     await waitFor(() => expect(getMatchRecap).toHaveBeenCalled())
-    expect(screen.queryByRole('button', { name: 'View the summary' })).toBeNull()
+    await waitFor(() => expect(document.querySelector('[data-slot=timeline-pending]')).toBeNull())
     expect(document.querySelector('[data-slot=match-timeline]')).toBeNull()
   })
 
-  it('opens the post-match summary from the match', async () => {
-    vi.mocked(getMatchRecap).mockResolvedValue(matchRecap())
+  it('keeps the place of the timeline while it loads', async () => {
+    vi.mocked(getMatchRecap).mockReturnValue(new Promise(() => {}))
+    renderAt('/sessions/1/matches/2')
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelector('[data-slot=timeline-pending]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=verdict]')).toBeInTheDocument()
+  })
+
+  it('prepares a report from the match', async () => {
     const router = renderAt('/sessions/1/matches/2')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'View the summary' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Prepare a report' }))
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/1/matches/2/recap'))
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Match 2 ended')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reports'))
+    expect(router.state.location.search).toEqual({ session: 1 })
   })
 })

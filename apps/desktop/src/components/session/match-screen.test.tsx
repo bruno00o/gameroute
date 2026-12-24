@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SessionMatch } from '@/types/backend'
 import {
+  matchRecap,
   measure,
   recapIncident,
   sessionDetail,
@@ -40,7 +41,54 @@ function headerStatus() {
   return document.querySelector('[data-slot=match-screen] > header [data-slot=status-pill]')
 }
 
+const verdict = () => document.querySelector('[data-slot=verdict]') as HTMLElement
+
 describe('MatchScreen', () => {
+  it('leads with what happened, where and what to do', () => {
+    renderMatch(2, {
+      matches: sessionMatches().map(match =>
+        match.number === 2
+          ? { ...match, status: 'degraded', liveLossPct: 1.3, incidents: [recapIncident()] }
+          : match
+      ),
+      recap: matchRecap(),
+    })
+
+    expect(verdict()).toHaveAttribute('data-status', 'degraded')
+    expect(within(verdict()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      '4% loss at your ISP for 40 s'
+    )
+    expect(verdict().querySelector('[data-slot=verdict-advice]')).toHaveTextContent(
+      /What to do.*send your ISP a report/
+    )
+    expect(verdict().querySelector('[aria-current]')).toHaveAttribute('data-zone', 'isp')
+  })
+
+  it('goes from the conclusion to the timeline, the route and the figures', () => {
+    renderMatch(2, { recap: matchRecap() })
+
+    const names = [...document.querySelectorAll('[data-slot=match-screen] section')].map(
+      section => within(section as HTMLElement).getAllByRole('heading')[0].textContent
+    )
+    expect(names).toEqual([
+      '≥\u00a018\u00a0ms up to hop 3, no loss',
+      'The match, in 30 s slices',
+      'Route',
+      'This match',
+      'What was measured',
+      'Match server',
+      'Why this status',
+    ])
+  })
+
+  it('has no advice nor guilty zone for a healthy match', () => {
+    renderMatch(1)
+
+    expect(verdict()).toHaveAttribute('data-status', 'ok')
+    expect(verdict().querySelector('[data-slot=verdict-advice]')).toBeNull()
+    expect(verdict().querySelector('[data-zone]')).toBeNull()
+  })
+
   it('opens on the match, its server and its network status', () => {
     renderMatch(1)
 
@@ -154,7 +202,8 @@ describe('MatchScreen', () => {
     renderMatch(3)
 
     expect(headerStatus()).toHaveAttribute('data-status', 'unmeasured')
-    expect(region('This match')).toHaveTextContent('Match 3 could not be measured')
+    expect(verdict()).toHaveTextContent('Match 3 could not be measured')
+    expect(screen.queryByRole('region', { name: 'This match' })).toBeNull()
     expect(region('Route')).toHaveTextContent('No trace to this server.')
     expect(region('Why this status')).toHaveTextContent('No figure to compare')
     expect(screen.queryByText(/(^|\s)0\sms/)).toBeNull()
@@ -171,7 +220,7 @@ describe('MatchScreen', () => {
       />
     )
 
-    expect(region('This match')).toHaveTextContent('Match 3 is not measured yet')
+    expect(verdict()).toHaveTextContent('Match 3 is not measured yet')
   })
 
   it('explains the status with the thresholds read from the backend', () => {

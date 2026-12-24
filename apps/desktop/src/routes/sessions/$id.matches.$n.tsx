@@ -31,15 +31,15 @@ function MatchPage() {
   const detail = detailQuery.data
   const matches = matchesQuery.data
   const match = matches?.find(item => String(item.number) === n)
-  const { data: recap } = useMatchRecap(sessionId, match?.periodId, ongoing)
+  const { data: recap, isPending: recapPending } = useMatchRecap(
+    sessionId,
+    match?.periodId,
+    ongoing
+  )
 
   const backToSession = useCallback(
     () => navigate({ to: '/sessions/$id', params: { id } }),
     [navigate, id]
-  )
-  const openRecap = useCallback(
-    () => navigate({ to: '/sessions/$id/matches/$n/recap', params: { id, n } }),
-    [navigate, id, n]
   )
   const selectMatch = useCallback(
     (target: SessionMatch) =>
@@ -91,7 +91,8 @@ function MatchPage() {
         detailed={detailed}
         recap={recap}
         onSelectMatch={selectMatch}
-        onOpenRecap={openRecap}
+        recapPending={recapPending}
+        onPrepareReport={() => navigate({ to: '/reports', search: { session: sessionId } })}
       />
     </div>
   )

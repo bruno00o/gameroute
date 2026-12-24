@@ -1,11 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { matchRecap, recapCells, sessionDetail, sessionMatches } from '@/test/session-fixtures'
-import { MatchScreen } from './match-screen'
+import { MatchScreen, type MatchScreenProps } from './match-screen'
 import { MatchTimeline } from './match-timeline'
-import { RecapScreen } from './recap-screen'
 
 vi.mock('@/lib/tauri', () => ({ resolveAsn: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@/components/route/route-map', () => ({ RouteMap: () => null }))
@@ -15,9 +13,9 @@ afterEach(cleanup)
 const matches = sessionMatches()
 const match = matches[1]
 
-function renderRecap(props: Partial<React.ComponentProps<typeof RecapScreen>> = {}) {
+function renderMatch(props: Partial<MatchScreenProps> = {}) {
   return render(
-    <RecapScreen
+    <MatchScreen
       detail={sessionDetail()}
       matches={matches}
       match={match}
@@ -71,20 +69,17 @@ describe('MatchTimeline', () => {
   })
 })
 
-describe('RecapScreen', () => {
-  it('opens on a factual title with the figures and their source', () => {
-    renderRecap()
+describe('MatchScreen with a recap', () => {
+  it('adds the timeline and the incidents of the match', () => {
+    renderMatch()
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Match 2 ended, 31:12')
-    const verdict = document.querySelector('[data-slot=verdict]')!
-    expect(verdict).toHaveAttribute('data-status', 'degraded')
-    expect(within(verdict as HTMLElement).getByRole('heading')).toHaveTextContent(
-      '13 ms measured by the game, 0.4% loss, 1 incident of 40 s at your ISP at 12:31'
-    )
+    const timeline = screen.getByRole('region', { name: 'The match, in 30 s slices' })
+    expect(timeline.querySelectorAll('[data-slot=match-timeline] li')).toHaveLength(63)
+    expect(timeline).toHaveTextContent('1 incident')
   })
 
   it('lists the incident with its range and the provenance of its figures', () => {
-    renderRecap()
+    renderMatch()
 
     const incidents = screen.getByRole('list', { name: 'Incidents' })
     expect(incidents).toHaveTextContent('12:31 → 13:11 (40 s)')
@@ -94,7 +89,7 @@ describe('RecapScreen', () => {
   })
 
   it('labels the game ping and keeps the probes as their own rows', () => {
-    renderRecap()
+    renderMatch()
 
     const rows = document.querySelectorAll('[data-point]')
     expect([...rows].map(row => row.getAttribute('data-point'))).toEqual(['floor', 'game'])
@@ -104,72 +99,39 @@ describe('RecapScreen', () => {
     expect(rows[1]).toHaveTextContent('7,600 packets')
   })
 
-  it('says there is no incident instead of colouring a healthy match', () => {
-    renderRecap({
-      recap: matchRecap({ incidents: [], cells: recapCells(63) }),
+  it('gives the median figures of the whole match instead of one trace', () => {
+    renderMatch()
+
+    const figures = screen.getByRole('region', { name: 'This match' })
+    expect(figures).toHaveTextContent('Median ping')
+    expect(figures).toHaveTextContent('13 ms')
+    expect(figures).not.toHaveTextContent('From the trace')
+  })
+
+  it('falls back to the trace when only the router was probed', () => {
+    const [floor] = matchRecap().points
+    renderMatch({
+      recap: matchRecap({ primary: null, points: [{ ...floor, point: 'gateway' }] }),
     })
+
+    expect(screen.getByRole('region', { name: 'This match' })).toHaveTextContent('From the trace')
+    expect(screen.getByRole('region', { name: 'What was measured' })).toHaveTextContent(
+      'Your router'
+    )
+  })
+
+  it('says there is no incident instead of colouring a healthy match', () => {
+    renderMatch({ recap: matchRecap({ incidents: [], cells: recapCells(63) }) })
 
     expect(document.querySelector('[data-slot=verdict]')).toHaveAttribute('data-status', 'ok')
     expect(screen.getByText(/No confirmed incident during the match/)).toBeInTheDocument()
     expect(document.querySelectorAll('[data-status=degraded]')).toHaveLength(0)
   })
 
-  it('shows an honest empty state for a match recorded before live measurement', () => {
-    renderRecap({ recap: null })
-
-    expect(screen.getByText('No detailed measurement for this match')).toBeInTheDocument()
-    expect(document.querySelector('[data-slot=match-timeline]')).toBeNull()
-  })
-
-  it('offers the match detail and the report', async () => {
-    const onOpenMatch = vi.fn()
-    const onPrepareReport = vi.fn()
-    renderRecap({ onOpenMatch, onPrepareReport })
-
-    await userEvent.click(screen.getByRole('button', { name: /View the match in detail/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Prepare a report' }))
-
-    expect(onOpenMatch).toHaveBeenCalledTimes(1)
-    expect(onPrepareReport).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not call a match over while the session is still on its last match', () => {
-    renderRecap({ match: matches[2], detail: sessionDetail({ endedAt: null }) })
-
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Match 3, 42:36')
-  })
-})
-
-describe('MatchScreen with a recap', () => {
-  it('adds the timeline and the incidents under the figures of the match', () => {
-    render(
-      <MatchScreen
-        detail={sessionDetail()}
-        matches={matches}
-        match={match}
-        recap={matchRecap()}
-        onOpenRecap={() => {}}
-      />
-    )
-
-    const timeline = screen.getByRole('region', { name: 'The match, in 30 s slices' })
-    expect(timeline.querySelectorAll('[data-slot=match-timeline] li')).toHaveLength(63)
-    expect(timeline).toHaveTextContent('1 incident')
-    expect(screen.getByRole('button', { name: 'View the summary' })).toBeInTheDocument()
-  })
-
-  it('shows nothing of it for an older match without probes', () => {
-    render(
-      <MatchScreen
-        detail={sessionDetail()}
-        matches={matches}
-        match={match}
-        recap={matchRecap({ points: [], primary: null, incidents: [] })}
-        onOpenRecap={() => {}}
-      />
-    )
+  it('leaves an older match without probes to its trace', () => {
+    renderMatch({ recap: matchRecap({ points: [], primary: null, incidents: [] }) })
 
     expect(document.querySelector('[data-slot=match-timeline]')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'View the summary' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'This match' })).toHaveTextContent('From the trace')
   })
 })

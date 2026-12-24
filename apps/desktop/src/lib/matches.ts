@@ -149,12 +149,15 @@ function incidentProblem(incident: MatchIncident): string {
     : m.recap_value_ping({ value: formatRouteMs(incident.pingMs, incident.atLeast) })
 }
 
+function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
+  const end = Date.parse(incident.endedAt ?? flow.endedAt)
+  return formatDuration(Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000)))
+}
+
 export function incidentReason(flow: MeasuredFlow, incident: MatchIncident): string {
   const where = incidentWhere(incident)
-  const end = Date.parse(incident.endedAt ?? flow.endedAt)
-  const seconds = Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000))
   const params = {
-    duration: formatDuration(seconds),
+    duration: incidentDuration(flow, incident),
     where: where ? ` ${where}` : '',
     at: formatClock(incident.startedAt),
     problem: incidentProblem(incident),
@@ -527,11 +530,56 @@ const onsetSentences: Record<RouteZone, (params: { hop: string }) => string> = {
   service: m.verdict_onset_service,
 }
 
-const adviceSentences: Record<RouteZone, () => string> = {
-  home: m.verdict_advice_home,
-  isp: m.verdict_advice_isp,
-  transit: m.verdict_advice_transit,
-  service: m.verdict_advice_service,
+export function faultAdvice(zone: FaultZone | null): string | null {
+  switch (zone) {
+    case 'home':
+      return m.verdict_advice_home()
+    case 'isp':
+    case 'not_home':
+      return m.verdict_advice_isp()
+    case 'transit':
+    case 'after_isp':
+      return m.verdict_advice_transit()
+    case 'service':
+      return m.verdict_advice_service()
+    default:
+      return null
+  }
+}
+
+function isLossCause(
+  flow: MeasuredFlow,
+  trace: PingMeasure,
+  thresholds?: SeverityThresholds | null
+): boolean {
+  const loss = ratedLoss(flow)
+  if (loss <= 0) return false
+  if (!thresholds) return true
+  const steps = LEVELS.map(level => thresholds[level].lossPct)
+  return thresholdLevel(loss, steps) >= latencyLevel(trace, thresholds)
+}
+
+function lossOrigin(route: OperatorRoute | null | undefined): {
+  zone: RouteZone | null
+  where: string | null
+} {
+  const onset = route?.segments.find(segment => segment.status && segment.status !== 'ok')
+  if (!onset) return { zone: null, where: null }
+  const operator = segmentName(onset)
+  if (onset.zone === 'home') return { zone: 'home', where: m.verdict_where_home() }
+  return { zone: onset.zone, where: operator ? m.verdict_where_operator({ operator }) : null }
+}
+
+function largestShare(route: OperatorRoute | null | undefined): string | null {
+  const largest = route?.segments.reduce<OperatorRoute['segments'][number] | null>(
+    (best, segment) => (!best || segment.addedMs > best.addedMs ? segment : best),
+    null
+  )
+  if (!largest) return null
+  return m.verdict_ping_largest({
+    operator: segmentName(largest) ?? zoneLabel(largest.zone),
+    ms: formatRouteMs(largest.addedMs),
+  })
 }
 
 function mostTraced(matches: SessionMatch[]): SessionMatch {
@@ -635,7 +683,7 @@ export function sessionVerdict(
       title: incidentTitle(incident, during(affected)),
       sentences: present([
         `${incidentReason(reference, incident)}.`,
-        loss && zone ? adviceSentences[zone]() : null,
+        loss ? faultAdvice(zone) : null,
         unmeasured,
       ]),
       scope,
@@ -645,29 +693,12 @@ export function sessionVerdict(
     }
   }
 
-  const lossPct = ratedLoss(reference)
-  const lossCause = thresholds
-    ? lossPct > 0 &&
-      thresholdLevel(lossPct, [
-        thresholds.watch.lossPct,
-        thresholds.degraded.lossPct,
-        thresholds.critical.lossPct,
-      ]) >= latencyLevel(trace, thresholds)
-    : lossPct > 0
   const status = reference.status
   const when = during(affected)
 
-  if (lossCause) {
-    const loss = formatLoss(lossPct)
-    const onset = route?.segments.find(segment => segment.status && segment.status !== 'ok')
-    const zone = onset?.zone ?? null
-    const name = onset ? segmentName(onset) : null
-    const where =
-      zone === 'home'
-        ? m.verdict_where_home()
-        : name
-          ? m.verdict_where_operator({ operator: name })
-          : null
+  if (isLossCause(reference, trace, thresholds)) {
+    const loss = formatLoss(ratedLoss(reference))
+    const { zone, where } = lossOrigin(route)
     return {
       status,
       title: where
@@ -675,7 +706,7 @@ export function sessionVerdict(
         : m.verdict_title_loss_plain({ loss, during: when }),
       sentences: present([
         zone && route ? onsetSentences[zone]({ hop: String(route.lastRespondingHop) }) : null,
-        zone ? adviceSentences[zone]() : null,
+        faultAdvice(zone),
         unmeasured,
       ]),
       scope,
@@ -685,26 +716,122 @@ export function sessionVerdict(
     }
   }
 
-  const largest = route?.segments.reduce<OperatorRoute['segments'][number] | null>(
-    (best, segment) => (!best || segment.addedMs > best.addedMs ? segment : best),
-    null
-  )
   return {
     status,
     title: m.verdict_title_ping({ ping: formatFlowPing(trace), during: when }),
-    sentences: present([
-      largest
-        ? m.verdict_ping_largest({
-            operator: segmentName(largest) ?? zoneLabel(largest.zone),
-            ms: formatRouteMs(largest.addedMs),
-          })
-        : null,
-      silentSentence(reference, route),
-      unmeasured,
-    ]),
+    sentences: present([largestShare(route), silentSentence(reference, route), unmeasured]),
     scope,
     zone: null,
     zones: route ? verdictZones(route, null, null) : null,
     reference,
+  }
+}
+
+export type MatchVerdict = Pick<
+  SessionVerdict,
+  'status' | 'title' | 'sentences' | 'zone' | 'zones'
+> & { advice: string | null }
+
+function measuredTitle(match: SessionMatch, measure: PingMeasure): string {
+  const ping = formatFlowPing(measure)
+  const upTo = match.game
+    ? m.recap_title_game({ ping })
+    : measure.atDestination || measure.measuredHop == null
+      ? m.recap_title_server({ ping })
+      : m.recap_title_floor({ ping, hop: String(measure.measuredHop) })
+  const loss =
+    measure.lossPct == null
+      ? null
+      : measure.lossPct > 0
+        ? m.recap_title_loss({ loss: formatLoss(measure.lossPct) })
+        : m.match_verdict_no_loss()
+  const incidents = match.liveLossPct == null ? null : m.recap_title_no_incident()
+  return present([upTo, loss, incidents]).join(', ')
+}
+
+function incidentPlace(match: SessionMatch, incident: MatchIncident): string {
+  const place = incident.cause === 'loss' ? null : incidentWhere(incident)
+  const start = Date.parse(incident.startedAt) - Date.parse(match.startedAt)
+  const params = {
+    where: place ? `, ${place}` : '',
+    offset: formatDuration(Math.max(0, Math.round(start / 1000))),
+  }
+  return match.incidents.length === 1
+    ? m.match_verdict_incident_only(params)
+    : m.match_verdict_incident_worst({ ...params, count: String(match.incidents.length) })
+}
+
+export function matchVerdict(
+  match: SessionMatch,
+  traceroutes: TracerouteWithHops[],
+  thresholds?: SeverityThresholds | null,
+  ongoing = false
+): MatchVerdict {
+  const { status } = match
+  const nowhere = { zone: null, zones: null, advice: null }
+  const measure = matchMeasure(match)
+  const route = traceOf(match, traceroutes)?.route
+  const incident = ratingIncident(match)
+
+  if (incident) {
+    const zone = routeZone(incident.zone)
+    const loss = incident.cause === 'loss' ? formatLoss(incident.lossPct) : null
+    return {
+      status,
+      title: incidentTitle(
+        incident,
+        m.verdict_during_secs({ duration: incidentDuration(match, incident) })
+      ),
+      sentences: present([
+        incidentPlace(match, incident),
+        incidentWhere(incident) ? null : m.match_verdict_unlocated(),
+      ]),
+      advice: faultAdvice(incident.zone),
+      zone,
+      zones: zone && route ? verdictZones(route, zone, loss, incident.status) : null,
+    }
+  }
+
+  if (status === 'unmeasured' || measure?.pingMs == null) {
+    return {
+      ...nowhere,
+      status: 'unmeasured',
+      title: unmeasuredTitle([match], ongoing),
+      sentences: [ongoing ? m.verdict_pending_body() : m.verdict_unmeasured_body()],
+    }
+  }
+
+  const usual = formatUsualPing(measure)
+
+  if (status === 'ok') {
+    return {
+      ...nowhere,
+      status,
+      title: measuredTitle(match, measure),
+      sentences: present([usual && m.match_verdict_usual({ usual }), silentSentence(match, route)]),
+    }
+  }
+
+  if (isLossCause(match, measure, thresholds)) {
+    const loss = formatLoss(ratedLoss(match))
+    const { zone, where } = lossOrigin(route)
+    return {
+      status,
+      title: m.match_verdict_loss({ loss, where: where ? ` ${where}` : '' }),
+      sentences: present([
+        zone && route ? onsetSentences[zone]({ hop: String(route.lastRespondingHop) }) : null,
+      ]),
+      advice: faultAdvice(zone),
+      zone,
+      zones: zone && route ? verdictZones(route, zone, loss) : null,
+    }
+  }
+
+  const ping = formatFlowPing(measure)
+  return {
+    ...nowhere,
+    status,
+    title: usual ? m.home_incident_ping_usual({ ping, usual }) : m.home_incident_ping({ ping }),
+    sentences: present([largestShare(route), silentSentence(match, route)]),
   }
 }

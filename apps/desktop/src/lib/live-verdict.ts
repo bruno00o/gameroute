@@ -10,7 +10,7 @@ import type {
 } from '@/types/backend'
 import { formatMs } from '@/lib/format'
 import { readingHop, readingOperator, readingPing, sinceMatchStart } from '@/lib/live'
-import { formatLoss, severityLabel, type VerdictZone } from '@/lib/matches'
+import { faultAdvice, formatLoss, severityLabel, type VerdictZone } from '@/lib/matches'
 import { shortOperatorName } from '@/lib/operators'
 import { zoneLabel } from '@/lib/route'
 
@@ -83,23 +83,6 @@ export function readingMetric(reading: LiveReading, cause: IncidentCause | null)
 function joinTitle(parts: (string | null)[], away: boolean): string {
   const title = parts.filter(Boolean).join(' ')
   return away ? `${title}, ${m.live_not_home()}` : title
-}
-
-function adviceFor(zone: FaultZone | null): string[] {
-  switch (zone) {
-    case 'home':
-      return [m.verdict_advice_home()]
-    case 'isp':
-    case 'not_home':
-      return [m.verdict_advice_isp()]
-    case 'transit':
-    case 'after_isp':
-      return [m.verdict_advice_transit()]
-    case 'service':
-      return [m.verdict_advice_service()]
-    default:
-      return []
-  }
 }
 
 function zoneView(
@@ -195,13 +178,14 @@ export function liveVerdict(status: LiveStatus): LiveVerdict | null {
     [metric, whereText(zone, fault?.operator ?? null), since ? m.live_since({ since }) : null],
     isAwayFromHome(zone)
   )
+  const advice = faultAdvice(zone)
   const located = zone && (ZONES as string[]).includes(zone) ? (zone as RouteZone) : null
 
   return {
     status: status.status,
     title,
     body,
-    advice: adviceFor(zone),
+    advice: advice ? [advice] : [],
     zone: located,
     zones,
   }

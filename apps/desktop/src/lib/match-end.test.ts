@@ -91,7 +91,7 @@ describe('matchEndMessage', () => {
     const message = matchEndMessage(summary, STARTED, NOW)
 
     expect(message.title).toBe('Match over, degraded for 6 min 10 s')
-    expect(message.description).toBe('Loss at RETN from 22:40 to 28:50. The summary is ready.')
+    expect(message.description).toBe('Loss at RETN from 22:40 to 28:50.')
   })
 
   it('names no operator when there is none', () => {
@@ -99,12 +99,15 @@ describe('matchEndMessage', () => {
     const message = matchEndMessage(summary, STARTED, NOW)
 
     expect(message.title).toContain('critical for')
-    expect(message.description).toBe('Loss from 22:40 to 28:50. The summary is ready.')
+    expect(message.description).toBe('Loss from 22:40 to 28:50.')
   })
 
   it('says nothing went wrong when the setting asks for every match', () => {
     const message = matchEndMessage(summarizeMatch([], STARTED, NOW), STARTED, NOW)
 
-    expect(message.title).toBe('Match over with no incident')
+    expect(message).toEqual({
+      title: 'Match over with no incident',
+      description: 'No threshold crossed.',
+    })
   })
 })
