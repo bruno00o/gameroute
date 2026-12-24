@@ -97,10 +97,8 @@ pub fn cleared_by_beacon(incident: &MatchIncident, slices: &[LiveProbeSlice]) ->
 
 pub fn local_loss(incident: &MatchIncident, slices: &[LiveProbeSlice]) -> bool {
     let floor = incident.basis.source == PingSource::Floor;
-    if !floor
-        || incident.cause != Some(IncidentCause::Loss)
-        || incident.zone != Some(FaultZone::Home)
-    {
+    let lossy = incident.loss_pct.is_some_and(|loss| loss > 0.0);
+    if !floor || !lossy || incident.zone != Some(FaultZone::Home) {
         return false;
     }
     let lookback = LIVE_STATUS_LOSS_WINDOW_SECS;
@@ -124,6 +122,13 @@ pub fn local_loss(incident: &MatchIncident, slices: &[LiveProbeSlice]) -> bool {
 }
 
 fn without_loss(incident: &MatchIncident) -> Option<MatchIncident> {
+    let cleared = MatchIncident {
+        loss_pct: None,
+        ..incident.clone()
+    };
+    if incident.cause != Some(IncidentCause::Loss) {
+        return Some(cleared);
+    }
     let jitter = incident
         .jitter_ms
         .and_then(jitter_status)
@@ -140,7 +145,7 @@ fn without_loss(incident: &MatchIncident) -> Option<MatchIncident> {
     Some(MatchIncident {
         status,
         cause: Some(cause),
-        ..incident.clone()
+        ..cleared
     })
 }
 
@@ -410,10 +415,12 @@ mod tests {
         };
         assert_eq!(lower.status, Severity::Watch);
         assert_eq!(lower.cause, Some(IncidentCause::Jitter));
+        assert_eq!(lower.loss_pct, None);
         assert_eq!(
             MatchIncident {
                 status: Severity::Critical,
                 cause: Some(IncidentCause::Loss),
+                loss_pct: Some(8.62),
                 ..(*lower).clone()
             },
             home_loss()
@@ -458,12 +465,33 @@ mod tests {
             })
             .collect();
         assert_eq!(recheck(&home_loss(), &other_floor), None);
+    }
 
-        let clean = loaded(pc_drops, pc_drops, |_| 0);
+    #[test]
+    fn a_home_jitter_drops_the_loss_the_beacon_did_not_see() {
         let jitter = MatchIncident {
+            status: Severity::Watch,
             cause: Some(IncidentCause::Jitter),
             ..home_loss()
         };
-        assert_eq!(recheck(&jitter, &clean), None);
+        let clean = loaded(pc_drops, pc_drops, |_| 0);
+        let cleared = MatchIncident {
+            loss_pct: None,
+            ..jitter.clone()
+        };
+        assert_eq!(
+            recheck(&jitter, &clean),
+            Some(Recheck::Downgrade(Box::new(cleared.clone())))
+        );
+        assert_eq!(recheck(&cleared, &clean), None);
+
+        let seen = loaded(pc_drops, pc_drops, pc_drops);
+        assert_eq!(recheck(&jitter, &seen), None);
+
+        let elsewhere = MatchIncident {
+            zone: Some(FaultZone::AfterIsp),
+            ..jitter
+        };
+        assert_eq!(recheck(&elsewhere, &clean), None);
     }
 }
