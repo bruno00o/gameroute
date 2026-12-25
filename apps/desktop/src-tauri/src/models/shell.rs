@@ -12,6 +12,7 @@ pub struct ShellSettings {
     pub mini_always_on_top: bool,
     pub mini_collapsed: bool,
     pub mini_position: Option<MiniPosition>,
+    pub last_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
