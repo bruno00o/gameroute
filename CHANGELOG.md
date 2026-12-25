@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.22](https://github.com/bruno00o/gameroute/compare/v0.1.21...v0.1.22) (2026-12-25)
+
+
+### Features
+
+* **desktop:** report a problem from the app and open the window after an update ([#96](https://github.com/bruno00o/gameroute/issues/96)) ([07375e7](https://github.com/bruno00o/gameroute/commit/07375e7aecf6f199fe3b7a218cc6e41b6a47c5cc))
+
 ## [0.1.21](https://github.com/bruno00o/gameroute/compare/v0.1.20...v0.1.21) (2026-12-24)
 
 
