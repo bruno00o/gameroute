@@ -6,6 +6,7 @@ import { openLogDir } from '@/lib/tauri'
 import { errorMessage } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/notice'
+import { ReportProblemButton } from '@/components/report-problem-button'
 
 type LoadErrorProps = {
   title: string
@@ -31,6 +32,7 @@ function LoadError({ title, retrying, onRetry }: LoadErrorProps) {
           >
             {m.sessions_error_logs()}
           </Button>
+          <ReportProblemButton variant="ghost" />
         </>
       }
     >

@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { SwitchField } from '@/components/ui/switch'
 import { MiniWindowSettings } from '@/components/settings/mini-window-settings'
+import { ReportProblemButton } from '@/components/report-problem-button'
 import { SettingRow, SettingsSection } from '@/components/settings/settings-section'
 
 export const Route = createFileRoute('/settings/')({
@@ -49,6 +50,9 @@ function GeneralSettings() {
       <SettingsSection title={m.settings_maintenance_title()}>
         <VersionSetting />
         <ReplayOnboardingSetting />
+        <SettingRow label={m.problem_report_label()} description={m.problem_report_description()}>
+          <ReportProblemButton />
+        </SettingRow>
         <OpenLogsSetting />
       </SettingsSection>
     </>

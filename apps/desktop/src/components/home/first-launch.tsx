@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 
 import * as m from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
+import { GAMES_LIMIT } from '@/lib/games'
 import { getGames } from '@/lib/tauri'
 import { useServiceHealthCheck } from '@/hooks/use-service-health-check'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/empty-state'
 
-const GAMES_LIMIT = 1000
 const NAMED_GAMES = 3
 
 function gamesSentence(names: string[]): string {

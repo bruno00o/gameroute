@@ -9,7 +9,7 @@ import type { GameListItem } from '@/types/backend'
 import { getGames, restartCaptureService, scanAllGames, toggleGameMonitored } from '@/lib/tauri'
 import { EXAMPLE_ROUTE } from '@/lib/example-route'
 import { features } from '@/lib/features'
-import { launcherName } from '@/lib/games'
+import { GAMES_LIMIT, launcherName } from '@/lib/games'
 import { errorMessage } from '@/lib/utils'
 import { useServiceHealthCheck } from '@/hooks/use-service-health-check'
 import { useSettingsStore } from '@/stores/settings-store'
@@ -23,7 +23,6 @@ import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { SwitchField } from '@/components/ui/switch'
 
-const GAMES_LIMIT = 1000
 const GAMES_KEY = ['games', 'onboarding']
 
 const localeLabels: Record<(typeof locales)[number], () => string> = {
@@ -264,7 +263,7 @@ function GamesStep({ onBack, onNext }: StepProps) {
       secondary={<BackButton onClick={onBack} />}
       primary={<ContinueButton onClick={onNext} />}
     >
-      {m.onboarding_games_body()}
+      {m.onboarding_games_body()} {m.onboarding_games_support()}
     </OnboardingStep>
   )
 }

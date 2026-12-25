@@ -11,6 +11,7 @@ import {
   getLiveProbeConfig,
   getMiniState,
   getStorageStats,
+  openExternalUrl,
   setLiveProbeConfig,
   setMiniAlwaysOnTop,
   setMinimizeToTray,
@@ -37,6 +38,7 @@ vi.mock('@/lib/tauri', () => ({
   pruneIpMetadataCache: vi.fn(),
   clearIpMetadataCache: vi.fn(),
   openLogDir: vi.fn(),
+  openExternalUrl: vi.fn(() => Promise.resolve()),
   getLiveProbeConfig: vi.fn(),
   setLiveProbeConfig: vi.fn(),
   restartCaptureService: vi.fn(),
@@ -134,6 +136,31 @@ describe('General settings', () => {
 
     expect(vi.mocked(setMinimizeToTray).mock.calls[0][0]).toBe(false)
     await waitFor(() => expect(toggle).not.toBeChecked())
+  })
+})
+
+describe('Reporting a problem', () => {
+  it('opens a public GitHub page with only the version filled in', async () => {
+    renderRoute(GeneralRoute)
+
+    expect(screen.getByText(/The page is public and needs a GitHub account/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Report a problem' }))
+
+    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledTimes(1))
+    const url = new URL(vi.mocked(openExternalUrl).mock.calls[0][0])
+    expect(url.origin + url.pathname).toBe('https://github.com/bruno00o/gameroute/issues/new')
+    expect([...url.searchParams.keys()]).toEqual(['body'])
+    expect(url.searchParams.get('body')?.split('\n').filter(Boolean)).toEqual([
+      'What happened:',
+      'Game and time:',
+      'GameRoute version: 0.1.18',
+    ])
+  })
+
+  it('warns that the logs are not meant to be published', () => {
+    renderRoute(GeneralRoute)
+
+    expect(screen.getByText(/They contain IP addresses and your Windows account/)).toBeVisible()
   })
 })
 

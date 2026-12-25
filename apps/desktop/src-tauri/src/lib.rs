@@ -226,8 +226,15 @@ pub fn run() {
                 }
             }
 
+            let just_updated = app
+                .state::<ShellSettingsStore>()
+                .record_version(&app.package_info().version.to_string())
+                .unwrap_or_else(|e| {
+                    log::warn!("Could not save the current version: {}", e);
+                    false
+                });
             let launched_hidden = std::env::args().any(|a| a == "--hidden");
-            if launched_hidden {
+            if launched_hidden && !just_updated {
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }

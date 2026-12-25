@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { RiCloseLine, RiDownloadLine, RiLoopLeftLine, RiSearchLine } from '@remixicon/react'
+import { RiCloseLine, RiDownloadLine, RiSearchLine } from '@remixicon/react'
 import { toast } from 'sonner'
 
 import * as m from '@/paraglide/messages'
 import type { SessionGame, SessionListFilter, SessionListItem } from '@/types/backend'
-import { getSessionList, openLogDir } from '@/lib/tauri'
+import { getSessionList } from '@/lib/tauri'
 import { exportSessionsList } from '@/lib/export-csv'
 import { formatDay, formatNumber } from '@/lib/format'
 import { counted } from '@/lib/route-history'
@@ -17,7 +17,7 @@ import { TextField } from '@/components/ui/text-field'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { GameSelect } from '@/components/game-select'
-import { Notice } from '@/components/notice'
+import { LoadError } from '@/components/load-error'
 import { sessionColumns } from '@/components/session/session-columns'
 
 export const Route = createFileRoute('/sessions/')({
@@ -194,27 +194,11 @@ function SessionsPage() {
         )}
 
         {isError ? (
-          <Notice
-            tone="critical"
+          <LoadError
             title={m.sessions_error_title()}
-            action={
-              <>
-                <Button size="sm" loading={isFetching} onClick={() => refetch()}>
-                  <RiLoopLeftLine data-icon="inline-start" />
-                  {m.sessions_error_retry()}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => openLogDir().catch(err => toast.error(errorMessage(err)))}
-                >
-                  {m.sessions_error_logs()}
-                </Button>
-              </>
-            }
-          >
-            {m.sessions_error_body()}
-          </Notice>
+            retrying={isFetching}
+            onRetry={() => refetch()}
+          />
         ) : (
           <DataTable
             columns={columns}

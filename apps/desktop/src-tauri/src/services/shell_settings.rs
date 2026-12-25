@@ -48,6 +48,12 @@ impl ShellSettingsStore {
         Ok(next)
     }
 
+    pub fn record_version(&self, version: &str) -> Result<bool, ShellSettingsError> {
+        let changed = self.get().last_version.as_deref() != Some(version);
+        self.update(|s| s.last_version = Some(version.to_owned()))?;
+        Ok(changed)
+    }
+
     fn lock(&self) -> MutexGuard<'_, ShellSettings> {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -124,6 +130,36 @@ mod tests {
         assert!(settings.mini_always_on_top);
         assert!(!settings.mini_collapsed);
         assert_eq!(settings.mini_position, Some(MiniPosition { x: 10, y: 20 }));
+    }
+
+    #[test]
+    fn a_version_counts_as_new_only_the_first_time_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let start = |version| {
+            ShellSettingsStore::load(path(&dir))
+                .record_version(version)
+                .unwrap()
+        };
+
+        assert!(start("0.1.22"));
+        assert!(!start("0.1.22"));
+        assert!(start("0.1.23"));
+        assert!(!start("0.1.23"));
+    }
+
+    #[test]
+    fn recording_the_version_keeps_the_mini_window_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ShellSettingsStore::load(path(&dir));
+        store
+            .update(|s| s.mini_position = Some(MiniPosition { x: 10, y: 20 }))
+            .unwrap();
+
+        store.record_version("0.1.22").unwrap();
+
+        let settings = ShellSettingsStore::load(path(&dir)).get();
+        assert_eq!(settings.mini_position, Some(MiniPosition { x: 10, y: 20 }));
+        assert_eq!(settings.last_version.as_deref(), Some("0.1.22"));
     }
 
     #[test]
