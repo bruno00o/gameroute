@@ -2,7 +2,7 @@
   "name": "gameroute",
   "private": true,
   "packageManager": "pnpm@12.15.0",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @gameroute/desktop dev",
