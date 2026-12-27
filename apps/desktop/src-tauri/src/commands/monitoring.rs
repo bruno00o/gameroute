@@ -108,8 +108,15 @@ async fn announce_session(
     if !alerts::wants_session_recap(&app) {
         return;
     }
+    let live = live_status(&app);
+    let mut idle_before = false;
     for poll in 1..=SESSION_RECAP_MAX_POLLS {
         tokio::time::sleep(Duration::from_secs(SESSION_RECAP_POLL_SECS)).await;
+        let last = poll == SESSION_RECAP_MAX_POLLS;
+        if !last && live.as_ref().is_some_and(|live| live.follows(session_id)) {
+            continue;
+        }
+        let idle = !traceroute_service.is_running().await;
         let outcome = match session_outcome(session_id).await {
             Ok(Some(outcome)) => outcome,
             Ok(None) => return,
@@ -118,11 +125,11 @@ async fn announce_session(
                 return;
             }
         };
-        let measuring = outcome.pending > 0 && traceroute_service.is_running().await;
-        if !measuring || poll == SESSION_RECAP_MAX_POLLS {
+        if last || outcome.pending == 0 || (idle && idle_before) {
             alerts::session_ended(&app, session_id, &game, outcome);
             return;
         }
+        idle_before = idle;
     }
 }
 

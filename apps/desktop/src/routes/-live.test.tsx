@@ -695,7 +695,13 @@ describe('Live in plain words', () => {
   })
 
   it('never rates a match before its first measure', async () => {
-    await show(liveStatus({ state: 'measuring', status: 'unmeasured', primary: null, zones: [] }))
+    const measuring: Partial<LiveStatus> = {
+      state: 'measuring',
+      status: 'unmeasured',
+      primary: null,
+      zones: [],
+    }
+    await show(liveStatus({ ...measuring, stateSince: atMatch(0), updatedAt: atMatch(20) }))
 
     expect(answer()).toHaveAttribute('data-status', 'unmeasured')
     expect(answer()).toHaveTextContent('The measurement is starting')

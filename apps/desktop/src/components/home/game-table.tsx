@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
 
 import * as m from '@/paraglide/messages'
-import { matchCount, matchesHit } from '@/lib/answer'
+import { matchesText } from '@/lib/answer'
 import type { HomeGame } from '@/lib/home-answer'
 import { DataTable, type DataTableColumn } from '@/components/data-table'
 import { StatusPill } from '@/components/status/status-pill'
@@ -30,10 +30,8 @@ function GameTable({ games, loading = false }: { games: HomeGame[]; loading?: bo
         key: 'matchCount',
         label: m.sessions_col_matches(),
         sortable: false,
-        render: game =>
-          game.affected > 0
-            ? matchesHit(game.affected, game.matchCount)
-            : matchCount(game.matchCount),
+        render: ({ matchCount: count, measured, affected }) =>
+          matchesText({ count, measured, affected }),
       },
       {
         key: 'ping',

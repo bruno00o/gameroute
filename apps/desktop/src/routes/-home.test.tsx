@@ -99,12 +99,14 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     city: 'Paris',
     ips: ['162.249.72.5'],
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     lastPlayedAt: at(9, 6, 21, 7),
     basis: basis(false),
     recent: { medianMs: 38.2, lossPct: 0, sampleCount: 4 },
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'watch',
     lastIncident: incident(),
+    cause: null,
     troubledCount: 0,
     worstIncident: null,
     ...overrides,
@@ -169,6 +171,7 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     uniqueIpCount: 12,
     tracerouteCount: 4,
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     medianPingMs: 38.2,
     medianPingAtLeast: true,
     medianPingByGame: false,
@@ -467,6 +470,43 @@ describe('Home in plain words', () => {
     expect(document.querySelector('[data-slot=verdict]')).toBeNull()
   })
 
+  it('never counts a match that could not be measured as a good one', async () => {
+    await show([good({ matchCount: 5, measuredCount: 1 })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Good connection during the match measured this week'
+    )
+    expect(answer()).toHaveTextContent('4 matches could not be measured.')
+    const games = screen.getByRole('region', { name: 'Your games this week' })
+    expect(within(games).getByRole('row', { name: /VALORANT/ })).toHaveTextContent(
+      '5 matches, 4 not measured'
+    )
+  })
+
+  it('calls a high ping a high ping before it knows what is usual', async () => {
+    const usual = { medianMs: null, sampleCount: 2 }
+    const recent = { medianMs: 72, lossPct: 0, sampleCount: 3 }
+    await show([server({ usual, recent, cause: 'latency' })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'VALORANT: high ping this week'
+    )
+    const games = screen.getByRole('region', { name: 'Your games this week' })
+    expect(within(games).getByRole('row', { name: /VALORANT/ })).toHaveTextContent(
+      'Ping a bit high'
+    )
+  })
+
+  it('names the loss when the data gets lost', async () => {
+    const recent = { medianMs: 18, lossPct: 3.4, sampleCount: 3 }
+    await show([server({ recent, status: 'degraded', cause: 'loss' })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'VALORANT: unstable connection this week'
+    )
+    expect(answer()).toHaveTextContent('Some of the data gets lost there (3.4%).')
+  })
+
   it('leads with the worst match even when the medians look fine', async () => {
     const user = userEvent.setup()
     const router = await show([
@@ -521,7 +561,7 @@ describe('Home in plain words', () => {
     await show([servers[2]])
 
     expect(answer()).toHaveAttribute('data-status', 'unmeasured')
-    expect(answer()).toHaveTextContent('This is not a connection problem.')
+    expect(answer()).toHaveTextContent('GameRoute cannot tell whether the connection was good.')
   })
 
   it('says so when nothing was played this week', async () => {

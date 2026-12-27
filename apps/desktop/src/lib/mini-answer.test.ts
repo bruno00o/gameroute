@@ -6,12 +6,37 @@ import { miniAnswer } from './mini-answer'
 const now = Date.parse(atMatch(600))
 const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ')
 
+function reached() {
+  const status = liveStatus()
+  return { ...status, primary: { ...status.primary!, atLeast: false } }
+}
+
 describe('miniAnswer', () => {
   it('says how long everything has been fine, with a ping in plain figures', () => {
-    const answer = miniAnswer(liveStatus(), now)
+    const answer = miniAnswer(reached(), now)
     expect(answer).toMatchObject({ status: 'ok', title: 'Good connection' })
     expect(plain(answer.text)).toBe('Nothing to report for 10 min.')
     expect(plain(answer.ping)).toBe('18 ms')
+  })
+
+  it('marks a ping that stops before the server', () => {
+    expect(plain(miniAnswer(liveStatus(), now).ping)).toBe('≥ 18 ms')
+  })
+
+  it('stops promising a result the server never gives', () => {
+    const measuring = (seconds: number) =>
+      miniAnswer(
+        liveStatus({
+          state: 'measuring',
+          primary: null,
+          status: 'unmeasured',
+          stateSince: atMatch(0),
+          updatedAt: atMatch(seconds),
+        }),
+        now
+      ).title
+    expect(measuring(20)).toBe('The measurement is starting')
+    expect(measuring(90)).toBe('No measurement yet')
   })
 
   it('names the operator and clears the router', () => {

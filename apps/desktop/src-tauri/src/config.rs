@@ -176,7 +176,7 @@ pub const FELT_LAG_AFTER_SECS: i64 = 10;
 
 pub const FELT_LAG_AROUND_SECS: i64 = 60;
 
-pub const FELT_LAG_MIN_NETWORK_LOSS: i64 = 2;
+pub const FELT_LAG_MIN_LOST_PROBES: i64 = 2;
 
 pub const FELT_LAG_SPIKE_MS: f64 = 100.0;
 

@@ -23,6 +23,7 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct MatchSummary {
     pub match_count: u32,
+    pub measured_count: u32,
     pub median_ping_ms: Option<f64>,
     pub median_ping_at_least: bool,
     pub median_ping_by_game: bool,
@@ -34,6 +35,7 @@ pub struct MatchSummary {
 #[serde(rename_all = "camelCase")]
 pub struct MatchTrouble {
     pub affected: u32,
+    pub single_place: bool,
     pub cause: Option<IncidentCause>,
     pub zone: Option<FaultZone>,
     pub operator: Option<String>,
@@ -339,6 +341,7 @@ mod tests {
             traceroute_count: 3,
             matches: MatchSummary {
                 match_count: 4,
+                measured_count: 3,
                 median_ping_ms: Some(17.6),
                 median_ping_at_least: true,
                 median_ping_by_game: false,
@@ -352,6 +355,7 @@ mod tests {
         assert_eq!(json["tracerouteCount"], 3);
         assert_eq!(json["endEstimated"], false);
         assert_eq!(json["matchCount"], 4);
+        assert_eq!(json["measuredCount"], 3);
         assert_eq!(json["medianPingMs"], 17.6);
         assert_eq!(json["medianPingAtLeast"], true);
         assert_eq!(json["medianPingByGame"], false);

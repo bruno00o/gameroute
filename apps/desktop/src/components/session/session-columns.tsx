@@ -1,6 +1,6 @@
 import * as m from '@/paraglide/messages'
 import type { SessionListItem } from '@/types/backend'
-import { matchCount, matchesHit, operatorsOf, shortState, troublePlace } from '@/lib/answer'
+import { matchesText, operatorsOf, shortState, troublePlace } from '@/lib/answer'
 import {
   computeDurationSecs,
   formatDayTime,
@@ -67,11 +67,20 @@ function plainColumns(sortable?: boolean): DataTableColumn<SessionListItem>[] {
   ]
 }
 
-export function sessionMatchesText({ matchCount: count, trouble }: SessionListItem): string {
+export function sessionMatchesText({
+  matchCount: count,
+  measuredCount: measured,
+  trouble,
+}: SessionListItem): string {
   if (count === 0) return m.plain_matches_none()
-  if (!trouble) return matchCount(count)
+  if (!trouble) return matchesText({ count, measured })
   const place = troublePlace(trouble.zone, operatorsOf(trouble.zone, trouble.operator))
-  return [matchesHit(trouble.affected, count), place].filter(Boolean).join(', ')
+  return matchesText({
+    count,
+    measured,
+    affected: trouble.affected,
+    place: place && !trouble.singlePlace ? m.plain_worst_at({ place }) : place,
+  })
 }
 
 function detailedColumns(sortable?: boolean): DataTableColumn<SessionListItem>[] {

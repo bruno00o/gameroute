@@ -2,7 +2,7 @@ import * as m from '@/paraglide/messages'
 import type { LiveStatus, Severity } from '@/types/backend'
 import { faultPlace, isTrouble, plainDuration, shortState } from '@/lib/answer'
 import { formatMs } from '@/lib/format'
-import { liveOperators, sinceText } from '@/lib/live-answer'
+import { isStuck, liveOperators, sinceText } from '@/lib/live-answer'
 import { isAwayFromHome } from '@/lib/live-verdict'
 import { secondsSince } from '@/lib/mini'
 
@@ -33,10 +33,15 @@ export function miniAnswer(status: LiveStatus | null, now: number): MiniAnswer {
 
   const { primary } = status
   if (status.state === 'measuring' || !primary || status.status === 'unmeasured') {
-    return calm(m.plain_measuring_title(), m.plain_measuring_body())
+    return isStuck(status)
+      ? calm(m.plain_stuck_title(), m.plain_stuck_body())
+      : calm(m.plain_measuring_title(), m.plain_measuring_body())
   }
 
-  const ping = primary.medianMs == null ? null : formatMs(primary.medianMs, { digits: 0 })
+  const ping =
+    primary.medianMs == null
+      ? null
+      : formatMs(primary.medianMs, { digits: 0, atLeast: primary.atLeast })
   const duration = sinceText(status)
 
   if (!isTrouble(status.status)) {

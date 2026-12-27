@@ -2,8 +2,8 @@ use chrono::{DateTime, Duration, Utc};
 
 use super::matches::{median, worst_incident};
 use crate::config::{
-    FELT_LAG_AFTER_SECS, FELT_LAG_AROUND_SECS, FELT_LAG_BEFORE_SECS, FELT_LAG_MIN_NETWORK_LOSS,
-    FELT_LAG_SPIKE_MS, LIVE_PROBE_SLICE_SECS,
+    FELT_LAG_AFTER_SECS, FELT_LAG_AROUND_SECS, FELT_LAG_BEFORE_SECS, FELT_LAG_MIN_LOST_PROBES,
+    FELT_LAG_SPIKE_MS, LIVE_PROBE_SLICE_SECS, LIVE_STATUS_MIN_PROBES,
 };
 use crate::models::felt_lag::{FeltLag, FeltLagReview, LagFinding, LagTrace};
 use crate::models::game_ping::GamePingSample;
@@ -73,25 +73,68 @@ fn in_game(pings: &[GamePingSample], (from, to): Window) -> LagFinding {
     )
 }
 
-fn probed(
+fn probes_during(
     slices: &[LiveProbeSlice],
     source: PingSource,
-    min_lost: i64,
     (from, to): Window,
-) -> LagFinding {
+) -> Vec<&LiveProbeSlice> {
     let length = Duration::seconds(LIVE_PROBE_SLICE_SECS);
-    let during: Vec<&LiveProbeSlice> = slices
+    slices
         .iter()
         .filter(|slice| slice.source == source && slice.sent > 0)
         .filter(|slice| utc(&slice.started_at).is_some_and(|at| from < at + length && at <= to))
-        .collect();
+        .collect()
+}
+
+fn spiked(slice: &LiveProbeSlice) -> bool {
+    matches!((slice.rtt_max, slice.rtt_median), (Some(max), Some(usual)) if max - usual >= FELT_LAG_SPIKE_MS)
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Traffic {
+    lossless: bool,
+    smooth: bool,
+}
+
+fn traffic(pings: &[GamePingSample], slices: &[LiveProbeSlice], window: Window) -> Traffic {
+    let (from, to) = window;
+    let mut counted = pings
+        .iter()
+        .filter(|sample| sample.source == PingSource::Game)
+        .filter(|sample| sample.at().is_some_and(|at| from <= at && at <= to))
+        .filter(|sample| sample.packets_sent.is_some_and(|sent| sent > 0))
+        .peekable();
+    let game_lossless =
+        counted.peek().is_some() && counted.all(|sample| sample.packets_lost.unwrap_or(0) == 0);
+
+    let sent = |probes: &[&LiveProbeSlice]| probes.iter().map(|slice| slice.sent).sum::<i64>();
+    let beacon = probes_during(slices, PingSource::Region, window);
+    let gateway = probes_during(slices, PingSource::Gateway, window);
+    let floor = probes_during(slices, PingSource::Floor, window);
+    let covered = sent(&beacon) >= i64::from(LIVE_STATUS_MIN_PROBES)
+        && sent(&beacon) * 2 >= sent(&gateway).max(sent(&floor));
+    let answered = covered && beacon.iter().all(|slice| slice.received >= slice.sent);
+    Traffic {
+        lossless: game_lossless || answered,
+        smooth: answered && !beacon.iter().any(|slice| spiked(slice)),
+    }
+}
+
+fn probed(
+    slices: &[LiveProbeSlice],
+    source: PingSource,
+    window: Window,
+    cleared: Traffic,
+) -> LagFinding {
+    let during = probes_during(slices, source, window);
     let loss = during
         .iter()
-        .filter(|slice| slice.sent - slice.received >= min_lost)
+        .filter(|_| !cleared.lossless)
+        .filter(|slice| slice.sent - slice.received >= FELT_LAG_MIN_LOST_PROBES)
         .max_by_key(|slice| slice.sent - slice.received);
-    let spike = during.iter().find(|slice| {
-        matches!((slice.rtt_max, slice.rtt_median), (Some(max), Some(usual)) if max - usual >= FELT_LAG_SPIKE_MS)
-    });
+    let spike = during
+        .iter()
+        .find(|slice| !cleared.smooth && spiked(slice));
     finding(
         loss.map(|slice| slice.started_at.as_str()),
         spike.map(|slice| slice.started_at.as_str()),
@@ -138,13 +181,13 @@ pub fn review(
         .filter_map(|lag| {
             let window = window(lag)?;
             let game = in_game(pings, window);
-            let mut home = probed(slices, PingSource::Gateway, 1, window);
-            let mut network = probed(
-                slices,
-                PingSource::Floor,
-                FELT_LAG_MIN_NETWORK_LOSS,
-                window,
-            );
+            let traffic = traffic(pings, slices, window);
+            let at_home = Traffic {
+                smooth: false,
+                ..traffic
+            };
+            let mut home = probed(slices, PingSource::Gateway, window, at_home);
+            let mut network = probed(slices, PingSource::Floor, window, traffic);
             let incident = incident_during(incidents, window);
             if let Some(incident) = &incident {
                 match incident.zone {
@@ -303,6 +346,57 @@ mod tests {
         assert_eq!(
             one(lag(205, true), &[], &slices, &[]).network.trace,
             LagTrace::Loss
+        );
+    }
+
+    #[test]
+    fn one_unanswered_probe_at_the_router_is_not_a_lag() {
+        let mut slices = quiet_minutes();
+        slices.push(slice(PingSource::Gateway, 200, 9));
+        assert_eq!(
+            one(lag(205, true), &[], &slices, &[]).home.trace,
+            LagTrace::Clear
+        );
+
+        slices.push(slice(PingSource::Gateway, 200, 7));
+        assert_eq!(
+            one(lag(205, true), &[], &slices, &[]).home.trace,
+            LagTrace::Loss
+        );
+    }
+
+    #[test]
+    fn a_router_that_drops_probes_is_not_blamed_when_traffic_goes_through() {
+        let mut slices = quiet_minutes();
+        slices.push(slice(PingSource::Gateway, 200, 6));
+        slices.push(LiveProbeSlice {
+            rtt_max: Some(240.0),
+            ..slice(PingSource::Floor, 200, 5)
+        });
+
+        let beacon: Vec<LiveProbeSlice> = (0..60)
+            .map(|n| slice(PingSource::Region, n * 10, 10))
+            .collect();
+        let through = [slices.clone(), beacon.clone()].concat();
+        let review = one(lag(205, true), &[], &through, &[]);
+        assert_eq!(
+            [review.home.trace, review.network.trace],
+            [LagTrace::Clear; 2]
+        );
+
+        let mut game = GamePingSample::new(PingSource::Game, time(200));
+        game.rtt_ms = Some(20.0);
+        game.packets_sent = Some(300);
+        game.packets_lost = Some(0);
+        let review = one(lag(205, true), &[game], &slices, &[]);
+        assert_eq!(review.home.trace, LagTrace::Clear);
+
+        let mut lossy = [slices, beacon].concat();
+        lossy.push(slice(PingSource::Region, 200, 7));
+        let review = one(lag(205, true), &[], &lossy, &[]);
+        assert_eq!(
+            [review.home.trace, review.network.trace],
+            [LagTrace::Loss; 2]
         );
     }
 

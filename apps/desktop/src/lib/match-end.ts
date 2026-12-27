@@ -3,12 +3,14 @@ import type { MatchIncident, RecapMode } from '@/types/backend'
 import {
   clearedSentence,
   connectionState,
+  isSevere,
+  isTrouble,
   operatorsOf,
   plainDuration,
   troublePlace,
 } from '@/lib/answer'
 
-export type MatchEndKind = 'clean' | 'degraded' | 'critical'
+export type MatchEndKind = 'clean' | 'watch' | 'degraded' | 'critical'
 
 export type MatchEndSummary = {
   kind: MatchEndKind
@@ -30,11 +32,11 @@ export function summarizeMatch(
   matchStartedAt: string,
   now: number
 ): MatchEndSummary {
-  const felt = incidents.filter(
-    incident =>
-      incident.matchStartedAt === matchStartedAt &&
-      (incident.status === 'degraded' || incident.status === 'critical')
+  const during = incidents.filter(
+    incident => incident.matchStartedAt === matchStartedAt && isTrouble(incident.status)
   )
+  const severe = during.filter(incident => isSevere(incident.status))
+  const felt = severe.length > 0 ? severe : during
   const seconds = felt.reduce((total, incident) => total + lengthOf(incident, now), 0)
   const worst =
     [...felt].sort(
@@ -42,13 +44,17 @@ export function summarizeMatch(
         Number(b.status === 'critical') - Number(a.status === 'critical') ||
         lengthOf(b, now) - lengthOf(a, now)
     )[0] ?? null
-  const kind = !worst ? 'clean' : worst.status === 'critical' ? 'critical' : 'degraded'
+  const kind = !worst
+    ? 'clean'
+    : worst.status === 'critical' || worst.status === 'degraded'
+      ? worst.status
+      : 'watch'
   return { kind, seconds, worst }
 }
 
 export function shouldAnnounce(recap: RecapMode, summary: MatchEndSummary): boolean {
   if (recap === 'never') return false
-  return recap === 'always' || summary.kind !== 'clean'
+  return recap === 'always' || summary.kind === 'degraded' || summary.kind === 'critical'
 }
 
 export function matchEndMessage(summary: MatchEndSummary): { title: string; description: string } {

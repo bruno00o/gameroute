@@ -18,6 +18,7 @@ import {
   lossOrigin,
   matchMeasure,
   present,
+  ratedLoss,
   ratingIncident,
   routeZone,
   severityLabel,
@@ -292,7 +293,7 @@ function healthyLead(match: SessionMatch): string[] {
   const usual = usualPing(measure)
   const ping = measure?.pingMs ?? null
   const asUsual = usual != null && ping != null && ping - usual < AS_USUAL_MS
-  const loss = measure?.lossPct ?? 0
+  const loss = ratedLoss(match)
   const over =
     usual != null && ping != null && !asUsual
       ? m.plain_lead_ok_ping({
@@ -404,25 +405,59 @@ function tracePing(match: SessionMatch): string | null {
     : m.plain_lead_trace_ping_usual({ ping, usual: formatMs(usual, { digits: 0 }) })
 }
 
-export function matchState(match: SessionMatch): string {
-  return shortState(match.status, ratingIncident(match)?.cause ?? null)
+export function matchState(match: SessionMatch, thresholds?: SeverityThresholds | null): string {
+  return shortState(match.status, matchFault(match, null, thresholds).cause)
 }
 
-export function matchPlace(match: SessionMatch): string | null {
-  const incident = ratingIncident(match)
-  return incident
-    ? troublePlace(incident.zone, operatorsOf(incident.zone, incident.operator))
-    : null
+export function matchPlace(
+  match: SessionMatch,
+  traceroutes: TracerouteWithHops[],
+  thresholds?: SeverityThresholds | null
+): string | null {
+  const { zone, operators } = matchFault(match, traceOf(match, traceroutes)?.route, thresholds)
+  return troublePlace(zone, operators)
 }
 
-export function matchCount(count: number): string {
+function matchCount(count: number): string {
   const params = { count: String(count) }
   return count === 1 ? m.plain_matches_one(params) : m.plain_matches_other(params)
 }
 
-export function matchesHit(affected: number, count: number): string {
+function matchesHit(affected: number, count: number): string {
   const params = { affected: String(affected), count: String(count) }
   return affected === 1 ? m.plain_matches_hit_one(params) : m.plain_matches_hit_other(params)
+}
+
+export function matchesText({
+  count,
+  measured,
+  affected = 0,
+  place = null,
+}: {
+  count: number
+  measured: number
+  affected?: number
+  place?: string | null
+}): string {
+  const missing = count - measured
+  const params = { count: String(missing) }
+  return present([
+    affected > 0 ? matchesHit(affected, measured) : matchCount(count),
+    affected > 0 ? place : null,
+    measured === 0 || missing === 0
+      ? null
+      : missing === 1
+        ? m.plain_not_measured_one(params)
+        : m.plain_not_measured_other(params),
+  ]).join(', ')
+}
+
+export function unmeasuredSentence(count: number): string | null {
+  if (count === 0) return null
+  const params = { count: String(count) }
+  return count === 1
+    ? m.plain_matches_unmeasured_one(params)
+    : m.plain_matches_unmeasured_other(params)
 }
 
 export function sessionAnswer(
@@ -449,25 +484,39 @@ export function sessionAnswer(
     severityRank(match.status) > severityRank(best.status) ? match : best
   )
   const answer = matchAnswer(worst, traceroutes, options)
-  const affected = measured.filter(match => isTrouble(match.status)).length
+  const affected = measured.filter(match => isTrouble(match.status))
+  const missing = matches.length - measured.length
+  const lead = present([
+    m.plain_session_body(),
+    options.ongoing ? null : unmeasuredSentence(missing),
+  ])
 
-  if (affected === 0) {
+  if (affected.length === 0) {
     const count = String(measured.length)
     return {
       ...answer,
-      title: measured.length === 1 ? m.plain_session_ok_one() : m.plain_session_ok_other({ count }),
-      lead: [m.plain_session_body()],
+      title:
+        measured.length === 1
+          ? m.plain_session_ok_one()
+          : missing > 0
+            ? m.plain_session_ok_measured({ count })
+            : m.plain_session_ok_other({ count }),
+      lead,
     }
   }
 
-  const fault = matchFault(worst, traceOf(worst, traceroutes)?.route, options.thresholds)
+  const { cause } = matchFault(worst, null, options.thresholds)
+  const placeOf = (match: SessionMatch) => matchPlace(match, traceroutes, options.thresholds)
+  const place = placeOf(worst)
+  const shared = affected.every(match => placeOf(match) === place)
   return {
     ...answer,
     title: present([
-      connectionState(fault.status, fault.cause),
-      matchesHit(affected, measured.length),
-      troublePlace(fault.zone, fault.operators),
+      connectionState(worst.status, cause),
+      matchesHit(affected.length, measured.length),
+      place && !shared ? m.plain_worst_at({ place }) : place,
     ]).join(', '),
-    lead: [m.plain_session_body()],
+    lead,
+    ...(shared ? null : { steps: [], advice: null, report: null }),
   }
 }

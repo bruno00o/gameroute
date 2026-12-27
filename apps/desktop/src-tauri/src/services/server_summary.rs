@@ -126,10 +126,17 @@ fn summarize_server(
     });
 
     let match_count = played_since(matches, since);
-    let status = match &lately {
-        Some(lately) => Some(assess(lately.median_ms, usual.median_ms, lately.loss_pct).0),
-        None if played_since(matches, recent_from) > 0 => Some(Severity::Unmeasured),
-        None => None,
+    let measured_count = matches
+        .iter()
+        .filter(|game| game.measured && started_since(&game.started_at, since))
+        .count() as u32;
+    let (status, cause) = match &lately {
+        Some(lately) => {
+            let (status, cause) = assess(lately.median_ms, usual.median_ms, lately.loss_pct);
+            (Some(status), cause)
+        }
+        None if played_since(matches, recent_from) > 0 => (Some(Severity::Unmeasured), None),
+        None => (None, None),
     };
 
     let incidents = incidents(matches, &samples, assessed);
@@ -161,12 +168,14 @@ fn summarize_server(
         city: latest.server.city.clone(),
         ips,
         match_count,
+        measured_count,
         troubled_count: troubled.len() as u32,
         last_played_at: latest.started_at.clone(),
         basis,
         recent,
         usual,
         status,
+        cause,
         last_incident,
         worst_incident,
     })
@@ -308,6 +317,19 @@ mod tests {
         assert_eq!(server.recent.as_ref().map(|r| r.sample_count), Some(3));
         assert_eq!(server.usual, UsualPing::default());
         assert_eq!(server.status, Some(Severity::Watch));
+        assert_eq!(server.cause, Some(IncidentCause::Latency));
+    }
+
+    #[test]
+    fn matches_that_could_not_be_measured_are_counted_apart() {
+        let server = only(vec![
+            measured(day(21, 20), lower_bound(5), 5.0),
+            played("VALORANT", riot(RIOT_PARIS, None), day(22, 20)),
+            played("VALORANT", riot(RIOT_PARIS, None), day(23, 20)),
+        ]);
+
+        assert_eq!((server.match_count, server.measured_count), (3, 1));
+        assert_eq!((server.status, server.cause), (Some(Severity::Ok), None));
     }
 
     #[test]

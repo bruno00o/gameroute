@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 
 import * as m from '@/paraglide/messages'
-import type { SessionMatch } from '@/types/backend'
+import type { SessionMatch, SeverityThresholds, TracerouteWithHops } from '@/types/backend'
 import { isTrouble, matchPlace, matchState } from '@/lib/answer'
 import { formatClock, formatDuration } from '@/lib/format'
 import { severityRank } from '@/lib/matches'
@@ -10,9 +10,13 @@ import { StatusPill } from '@/components/status/status-pill'
 
 function PlainMatchTable({
   matches,
+  traceroutes,
+  thresholds,
   onSelect,
 }: {
   matches: SessionMatch[]
+  traceroutes: TracerouteWithHops[]
+  thresholds?: SeverityThresholds | null
   onSelect?: (match: SessionMatch) => void
 }) {
   const columns = useMemo<DataTableColumn<SessionMatch>[]>(
@@ -35,7 +39,10 @@ function PlainMatchTable({
         sortValue: match => severityRank(match.status),
         render: match => (
           <StatusPill status={match.status} size="sm">
-            {[matchState(match), isTrouble(match.status) && matchPlace(match)]
+            {[
+              matchState(match, thresholds),
+              isTrouble(match.status) && matchPlace(match, traceroutes, thresholds),
+            ]
               .filter(Boolean)
               .join(', ')}
           </StatusPill>
@@ -49,7 +56,7 @@ function PlainMatchTable({
         render: match => formatDuration(match.durationSecs),
       },
     ],
-    []
+    [traceroutes, thresholds]
   )
 
   return (

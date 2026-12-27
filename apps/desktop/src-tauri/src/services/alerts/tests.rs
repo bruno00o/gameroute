@@ -337,6 +337,7 @@ fn outcome(measured: u32, affected: u32) -> SessionOutcome {
         },
         trouble: (affected > 0).then(|| MatchTrouble {
             affected,
+            single_place: true,
             cause: Some(IncidentCause::Loss),
             zone: Some(FaultZone::Isp),
             operator: Some("Societe Francaise Du Radiotelephone - SFR SA".to_string()),

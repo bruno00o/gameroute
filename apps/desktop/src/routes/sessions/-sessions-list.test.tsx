@@ -37,6 +37,7 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     uniqueIpCount: 12,
     tracerouteCount: 4,
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     medianPingMs: 17.6,
     medianPingAtLeast: true,
     medianPingByGame: false,
@@ -138,16 +139,42 @@ describe('Sessions list', () => {
           id: 1,
           matchCount: 5,
           status: 'critical',
-          trouble: { affected: 4, cause: 'loss', zone: 'isp', operator: 'SFR SA' },
+          trouble: {
+            affected: 4,
+            singlePlace: true,
+            cause: 'loss',
+            zone: 'isp',
+            operator: 'SFR SA',
+          },
         }),
         session({
           id: 2,
           matchCount: 1,
           status: 'watch',
-          trouble: { affected: 1, cause: 'latency', zone: null, operator: null },
+          trouble: {
+            affected: 1,
+            singlePlace: true,
+            cause: 'latency',
+            zone: null,
+            operator: null,
+          },
         }),
         session({ id: 3, matchCount: 6, status: 'ok' }),
         session({ id: 4, matchCount: 0, status: null }),
+        session({ id: 5, matchCount: 5, measuredCount: 1, status: 'ok' }),
+        session({
+          id: 6,
+          matchCount: 5,
+          measuredCount: 4,
+          status: 'degraded',
+          trouble: {
+            affected: 3,
+            singlePlace: false,
+            cause: 'loss',
+            zone: 'isp',
+            operator: 'SFR SA',
+          },
+        }),
       ])
     )
     renderPage()
@@ -174,6 +201,8 @@ describe('Sessions list', () => {
       ['Ping a bit high', '1 match out of 1'],
       ['Good connection', '6 matches'],
       ['—', 'No match recognized'],
+      ['Good connection', '5 matches, 4 not measured'],
+      ['Unstable', '3 matches out of 4, the worst at SFR, 1 not measured'],
     ])
   })
 

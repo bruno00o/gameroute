@@ -59,9 +59,24 @@ describe('matchAnswer', () => {
       'GameRoute measured no interruption during the match.',
       `Your ping was at least 18${NB}ms, against 4${NB}ms usually, nothing serious.`,
     ])
-    expect(answer(match({ liveLossPct: 0.2 })).lead).toEqual([
-      'A little data was lost (0.2%), too little to affect the match.',
-    ])
+    const game = {
+      measuredAt: at(20, 0),
+      sampleCount: 40,
+      pingMs: 18,
+      jitterMs: null,
+      lossPct: 0.2,
+      packetsLost: 3,
+      usual,
+    }
+    expect(answer(match({ game })).lead[0]).toBe(
+      'A little data was lost (0.2%), too little to affect the match.'
+    )
+  })
+
+  it('does not report the loss of a router that only ignores probes', () => {
+    expect(answer(match({ liveLossPct: 8 })).lead[0]).toBe(
+      'GameRoute measured no interruption during the match.'
+    )
   })
 
   it('says when a match was only measured once', () => {
@@ -200,8 +215,24 @@ describe('sessionAnswer', () => {
   const session = (matches: SessionMatch[]) => sessionAnswer(matches, traceroutes, options)
 
   it('counts the good matches it measured', () => {
-    expect(session(sessionMatches())!.title).toBe('Good connection on your 2 matches')
+    const [first, second, unmeasured] = sessionMatches()
+    expect(session([first, second])!.title).toBe('Good connection on your 2 matches')
     expect(session([])).toBeNull()
+
+    const partial = session([first, second, unmeasured])!
+    expect(partial.title).toBe('Good connection on the 2 matches measured')
+    expect(partial.lead).toContain('1 match could not be measured.')
+    expect(session([first, unmeasured])!.title).toBe('Good connection during the match measured')
+  })
+
+  it('does not blame every match on the place of the worst one', () => {
+    const atHome = hit({ status: 'watch', zone: 'home', operator: null })
+    const result = session([hit(), atHome, atHome])!
+
+    expect(result.title).toBe('Unstable connection, 3 matches out of 3, the worst at SFR')
+    expect(result.steps).toEqual([])
+    expect(result.report).toBeNull()
+    expect(session([hit(), hit()])!.title).toBe('Unstable connection, 2 matches out of 2, at SFR')
   })
 
   it('says how many matches were hit and where', () => {

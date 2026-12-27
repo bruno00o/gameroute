@@ -1,11 +1,5 @@
 import * as m from '@/paraglide/messages'
-import type {
-  IncidentCause,
-  ServerIncident,
-  ServerSummary,
-  ServerSummaryItem,
-  Severity,
-} from '@/types/backend'
+import type { ServerIncident, ServerSummary, ServerSummaryItem, Severity } from '@/types/backend'
 import {
   clearedSentence,
   connectionState,
@@ -15,10 +9,11 @@ import {
   operatorsOf,
   shortState,
   troublePlace,
+  unmeasuredSentence,
   type Answer,
 } from '@/lib/answer'
 import { formatDay, formatMs } from '@/lib/format'
-import { present, severityRank } from '@/lib/matches'
+import { formatLoss, present, severityRank } from '@/lib/matches'
 import { incidentWhen } from '@/lib/server-summary'
 
 const AS_USUAL_MS = 10
@@ -30,6 +25,7 @@ export type HomeGame = {
   status: Severity
   word: string
   matchCount: number
+  measured: number
   affected: number
   ping: string | null
   last: { incident: ServerIncident; text: string } | null
@@ -88,7 +84,7 @@ function incidentAnswer(
   const when = incidentWhen(incident.startedAt, now)
   const params = {
     affected: String(affected),
-    count: String(sum(own, server => server.matchCount)),
+    count: String(sum(own, server => server.measuredCount)),
     game: owner.gameName,
   }
   return {
@@ -97,8 +93,8 @@ function incidentAnswer(
       ? m.plain_home_hit_where({ state, when, where })
       : m.plain_home_hit({ state, when }),
     lead: present([
+      where ? clearedSentence(zone, operators) : zone && m.plain_lead_unlocated(),
       affected === 1 ? m.plain_home_hit_body_one(params) : m.plain_home_hit_body_other(params),
-      where ? clearedSentence(zone, operators) : m.plain_lead_unlocated(),
     ]),
     ...faultAnswer({ status, zone, operators }),
     incident,
@@ -107,31 +103,29 @@ function incidentAnswer(
 
 function medianAnswer(server: ServerSummaryItem): HomeAnswer {
   const status = server.status!
-  const slower = isSlower(server)
-  const ping = formatMs(server.recent!.medianMs, { digits: 0 })
-  const when = m.home_this_week()
+  const { medianMs, lossPct } = server.recent!
+  const usualMs = server.usual.medianMs
+  const lossy = server.cause === 'loss'
+  const ping = formatMs(medianMs, { digits: 0 })
+  const problem = lossy
+    ? m.home_problem_other()
+    : usualMs == null
+      ? m.home_problem_high()
+      : m.home_problem_slower()
   return {
     status,
-    title: m.home_verdict_problem({
-      game: server.gameName,
-      problem: slower ? m.home_problem_slower() : m.home_problem_other(),
-      when,
-    }),
+    title: m.home_verdict_problem({ game: server.gameName, problem, when: m.home_this_week() }),
     lead: [
-      slower
-        ? m.plain_home_slower({ ping, usual: formatMs(server.usual.medianMs!, { digits: 0 }) })
-        : m.plain_home_high({ ping }),
+      lossy
+        ? m.plain_home_loss({ loss: formatLoss(lossPct) })
+        : usualMs == null
+          ? m.plain_home_high({ ping })
+          : m.plain_home_slower({ ping, usual: formatMs(usualMs, { digits: 0 }) }),
     ],
     advice: null,
     report: null,
     incident: null,
   }
-}
-
-function unmeasuredSentence(count: number): string | null {
-  if (count === 0) return null
-  const params = { count: String(count) }
-  return count === 1 ? m.home_unmeasured_one(params) : m.home_unmeasured_other(params)
 }
 
 export function homeAnswer(
@@ -164,7 +158,9 @@ export function homeAnswer(
     .sort((a, b) => severityRank(b.status!) - severityRank(a.status!))
   if (troubled.length > 0) return medianAnswer(troubled[0])
 
-  const count = sum(measured, server => server.matchCount)
+  const count = sum(played, server => server.measuredCount)
+  const missing = sum(played, server => server.matchCount) - count
+  const params = { count: String(count) }
   const minor = sum(measured, server => server.troubledCount)
   const minorParams = { count: String(minor) }
   const known = measured.filter(server => server.usual.medianMs != null)
@@ -172,7 +168,14 @@ export function homeAnswer(
   return {
     ...nothing,
     status: 'ok',
-    title: count === 1 ? m.plain_home_ok_one() : m.plain_home_ok_other({ count: String(count) }),
+    title:
+      missing > 0
+        ? count === 1
+          ? m.plain_home_ok_measured_one()
+          : m.plain_home_ok_measured_other(params)
+        : count === 1
+          ? m.plain_home_ok_one()
+          : m.plain_home_ok_other(params),
     lead: present([
       minor === 0
         ? asUsual
@@ -181,7 +184,7 @@ export function homeAnswer(
         : minor === 1
           ? m.plain_home_minor_one(minorParams)
           : m.plain_home_minor_other(minorParams),
-      unmeasuredSentence(played.length - measured.length),
+      unmeasuredSentence(missing),
     ]),
   }
 }
@@ -220,23 +223,22 @@ export function homeGames(servers: ServerSummaryItem[]): HomeGame[] {
     const played = all.filter(server => server.matchCount > 0)
     if (played.length === 0) return []
     const worst = worstOf(played)
-    const lately = played.reduce<Severity>(
-      (best, { status }) => (status && severityRank(status) > severityRank(best) ? status : best),
-      'unmeasured'
+    const rated = played.reduce((best, server) =>
+      severityRank(server.status ?? 'unmeasured') > severityRank(best.status ?? 'unmeasured')
+        ? server
+        : best
     )
+    const lately = rated.status ?? 'unmeasured'
     const byIncident = worst != null && severityRank(worst.status) >= severityRank(lately)
     const status = byIncident ? worst.status : lately
-    const cause: IncidentCause | null = byIncident
-      ? worst.cause
-      : played.some(isSlower)
-        ? 'latency'
-        : null
+    const cause = byIncident ? worst.cause : rated.cause
     return [
       {
         name,
         status,
         word: shortState(status, cause),
         matchCount: sum(played, server => server.matchCount),
+        measured: sum(played, server => server.measuredCount),
         affected: sum(played, server => server.troubledCount),
         ping: gamePing(played),
         last: lastProblem(all),

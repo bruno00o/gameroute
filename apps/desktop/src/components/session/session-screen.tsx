@@ -193,7 +193,12 @@ function SessionScreen({
           <>
             <AnswerCard answer={answer} action={retryAction} onPrepareReport={onPrepareReport} />
             <Panel label={m.session_matches()} flush>
-              <PlainMatchTable matches={matches} onSelect={onSelectMatch} />
+              <PlainMatchTable
+                matches={matches}
+                traceroutes={detail.traceroutes}
+                thresholds={thresholds}
+                onSelect={onSelectMatch}
+              />
             </Panel>
             <MoreDetails hint={m.plain_details_hint_session()}>
               {chronology}

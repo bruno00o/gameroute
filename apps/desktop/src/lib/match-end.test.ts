@@ -39,10 +39,17 @@ function incident(overrides: Partial<MatchIncident>): MatchIncident {
 }
 
 describe('summarizeMatch', () => {
-  it('is clean when nothing went past watch', () => {
+  it('is clean when nothing was measured past a threshold', () => {
+    expect(summarizeMatch([], STARTED, NOW)).toEqual({ kind: 'clean', seconds: 0, worst: null })
+  })
+
+  it('tells a minor moment apart from a clean match', () => {
     const summary = summarizeMatch([incident({ status: 'watch' })], STARTED, NOW)
 
-    expect(summary).toEqual({ kind: 'clean', seconds: 0, worst: null })
+    expect(summary).toMatchObject({ kind: 'watch', seconds: 370 })
+    expect(shouldAnnounce('always', summary)).toBe(true)
+    expect(shouldAnnounce('changed', summary)).toBe(false)
+    expect(matchEndMessage(summary).title).toMatch(/slightly unstable/i)
   })
 
   it('adds up the degraded time and keeps the worst incident', () => {

@@ -29,6 +29,7 @@ import { shortOperatorName } from '@/lib/operators'
 
 const ZONES: RouteZone[] = ['home', 'isp', 'transit', 'service']
 const AS_USUAL_MS = 10
+const MEASURING_PATIENCE_MS = 60_000
 
 export type LivePing = { label: string; value: string; note: string | null }
 
@@ -56,6 +57,12 @@ export function sinceText(status: LiveStatus): string | null {
   const now = parseTime(status.updatedAt)
   if (since == null || now == null) return null
   return plainDuration(Math.max(1, Math.round((now - since) / 1000)))
+}
+
+export function isStuck({ stateSince, updatedAt }: LiveStatus): boolean {
+  const since = parseTime(stateSince)
+  const now = parseTime(updatedAt)
+  return since != null && now != null && now - since >= MEASURING_PATIENCE_MS
 }
 
 function troubleSentence(cause: IncidentCause | null, duration: string | null): string | null {
@@ -123,7 +130,11 @@ export function livePing(reading: LiveReading | null): LivePing | null {
   const operator = readingOperator(reading)
   const usual = reading.usual.medianMs
   return {
-    label: reading.atLeast && operator ? m.plain_ping_up_to({ operator }) : m.plain_ping(),
+    label: !reading.atLeast
+      ? m.plain_ping()
+      : operator
+        ? m.plain_ping_up_to({ operator })
+        : m.plain_ping_at_least(),
     value: formatMs(reading.medianMs, { digits: 0 }),
     note:
       usual == null
@@ -146,11 +157,12 @@ export function liveAnswer(status: LiveStatus, incidents: number): LiveAnswer | 
   const nothing = { advice: null, report: null }
 
   if (status.state === 'measuring' || !primary || status.status === 'unmeasured') {
+    const stuck = isStuck(status)
     return {
       ...nothing,
       status: 'unmeasured',
-      title: m.plain_measuring_title(),
-      lead: [m.plain_measuring_body()],
+      title: stuck ? m.plain_stuck_title() : m.plain_measuring_title(),
+      lead: [stuck ? m.plain_stuck_body() : m.plain_measuring_body()],
       steps: [],
       ping: livePing(primary),
     }

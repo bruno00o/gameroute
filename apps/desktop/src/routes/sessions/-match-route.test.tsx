@@ -210,7 +210,7 @@ describe('Match route', () => {
       expect(found).not.toBeNull()
       return found
     })
-    expect(answer).toHaveTextContent('Good connection on your 2 matches')
+    expect(answer).toHaveTextContent('Good connection on the 2 matches measured')
     const matches = screen.getByRole('region', { name: 'Matches' })
     expect(within(matches).getByRole('row', { name: /Match 3/ })).toHaveTextContent('Not measured')
 

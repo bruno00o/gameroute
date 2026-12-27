@@ -21,8 +21,8 @@ describe('PlainMini', () => {
 
     expect(screen.getByText('VALORANT')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Good connection')
-    expect(document.querySelector('[data-slot=mini-value]')).toHaveTextContent(/^18\sms$/)
-    expect(document.body).not.toHaveTextContent(/jitter|loss|hop|≥/)
+    expect(document.querySelector('[data-slot=mini-value]')).toHaveTextContent(/^≥\s18\sms$/)
+    expect(document.body).not.toHaveTextContent(/jitter|loss|hop/)
   })
 
   it('fits the state and the operator in the bar', () => {

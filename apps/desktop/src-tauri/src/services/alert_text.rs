@@ -34,12 +34,14 @@ pub struct Fault {
 pub struct SessionFacts {
     pub game: String,
     pub matches: u32,
+    pub unmeasured: u32,
     pub trouble: Option<SessionTrouble>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionTrouble {
     pub affected: u32,
+    pub single_place: bool,
     pub fault: Fault,
 }
 
@@ -159,7 +161,7 @@ fn cleared(locale: Locale, zone: Option<FaultZone>) -> Option<String> {
     Some(text)
 }
 
-fn sentences(parts: [Option<String>; 2]) -> String {
+fn sentences(parts: impl IntoIterator<Item = Option<String>>) -> String {
     parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
@@ -185,7 +187,17 @@ pub fn compose(locale: Locale, fault: &Fault, seconds: i64) -> AlertText {
     }
 }
 
-fn good_session(locale: Locale, matches: u32) -> String {
+fn good_session(locale: Locale, matches: u32, unmeasured: u32) -> String {
+    if unmeasured > 0 {
+        return match (locale, matches) {
+            (Locale::En, 1) => "good connection during the match measured".to_string(),
+            (Locale::Fr, 1) => "bonne connexion pendant la partie mesurée".to_string(),
+            (Locale::Es, 1) => "buena conexión durante la partida medida".to_string(),
+            (Locale::En, _) => format!("good connection on the {matches} matches measured"),
+            (Locale::Fr, _) => format!("bonne connexion sur les {matches} parties mesurées"),
+            (Locale::Es, _) => format!("buena conexión en las {matches} partidas medidas"),
+        };
+    }
     match (locale, matches) {
         (Locale::En, 1) => "good connection during your match".to_string(),
         (Locale::Fr, 1) => "bonne connexion pendant votre partie".to_string(),
@@ -194,6 +206,18 @@ fn good_session(locale: Locale, matches: u32) -> String {
         (Locale::Fr, _) => format!("bonne connexion sur vos {matches} parties"),
         (Locale::Es, _) => format!("buena conexión en tus {matches} partidas"),
     }
+}
+
+fn not_measured(locale: Locale, count: u32) -> Option<String> {
+    Some(match (locale, count) {
+        (_, 0) => return None,
+        (Locale::En, 1) => "1 match could not be measured.".to_string(),
+        (Locale::Fr, 1) => "1 partie n’a pas pu être mesurée.".to_string(),
+        (Locale::Es, 1) => "No se pudo medir 1 partida.".to_string(),
+        (Locale::En, _) => format!("{count} matches could not be measured."),
+        (Locale::Fr, _) => format!("{count} parties n’ont pas pu être mesurées."),
+        (Locale::Es, _) => format!("No se pudieron medir {count} partidas."),
+    })
 }
 
 fn matches_hit(locale: Locale, affected: u32, matches: u32) -> String {
@@ -207,9 +231,22 @@ fn matches_hit(locale: Locale, affected: u32, matches: u32) -> String {
     }
 }
 
-fn bad_session(locale: Locale, trouble: &SessionTrouble, matches: u32) -> String {
-    let hit = (matches > 1).then(|| matches_hit(locale, trouble.affected, matches));
+fn bad_session(locale: Locale, trouble: &SessionTrouble, facts: &SessionFacts) -> String {
+    let hit = (facts.matches + facts.unmeasured > 1)
+        .then(|| matches_hit(locale, trouble.affected, facts.matches));
     let place = place(locale, &trouble.fault);
+    if let (false, Some(place)) = (trouble.single_place, &place) {
+        let worst = match locale {
+            Locale::En => format!("the worst {place}"),
+            Locale::Fr => format!("la pire {place}"),
+            Locale::Es => format!("la peor {place}"),
+        };
+        return [Some(state(locale, &trouble.fault).to_string()), hit, Some(worst)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
     let severe = matches!(
         trouble.fault.status,
         Severity::Degraded | Severity::Critical
@@ -239,12 +276,15 @@ fn bad_session(locale: Locale, trouble: &SessionTrouble, matches: u32) -> String
 pub fn compose_session(locale: Locale, facts: &SessionFacts) -> AlertText {
     let (news, body) = match &facts.trouble {
         None => {
-            let body = match locale {
+            let calm = match locale {
                 Locale::En => "Nothing to report.",
                 Locale::Fr => "Rien à signaler.",
                 Locale::Es => "Nada que señalar.",
             };
-            (good_session(locale, facts.matches), body.to_string())
+            (
+                good_session(locale, facts.matches, facts.unmeasured),
+                not_measured(locale, facts.unmeasured).unwrap_or_else(|| calm.to_string()),
+            )
         }
         Some(trouble) => {
             let details = match locale {
@@ -253,9 +293,13 @@ pub fn compose_session(locale: Locale, facts: &SessionFacts) -> AlertText {
                 Locale::Es => "El detalle está en GameRoute.",
             };
             (
-                bad_session(locale, trouble, facts.matches),
+                bad_session(locale, trouble, facts),
                 sentences([
-                    cleared(locale, trouble.fault.zone),
+                    trouble
+                        .single_place
+                        .then(|| cleared(locale, trouble.fault.zone))
+                        .flatten(),
+                    not_measured(locale, facts.unmeasured),
                     Some(details.to_string()),
                 ]),
             )
@@ -287,7 +331,12 @@ mod tests {
         SessionFacts {
             game: "VALORANT".to_string(),
             matches,
-            trouble: trouble.map(|(affected, fault)| SessionTrouble { affected, fault }),
+            unmeasured: 0,
+            trouble: trouble.map(|(affected, fault)| SessionTrouble {
+                affected,
+                single_place: true,
+                fault,
+            }),
         }
     }
 
@@ -315,6 +364,52 @@ mod tests {
         assert_eq!(
             spanish.body,
             "El problema está en SFR. Tu router no es la causa."
+        );
+    }
+
+    #[test]
+    fn matches_hit_in_different_places_are_not_all_blamed_on_the_worst() {
+        let mut facts = session(
+            5,
+            Some((4, fault(Severity::Degraded, Some(FaultZone::Isp), Some(SFR)))),
+        );
+        facts.trouble.as_mut().unwrap().single_place = false;
+
+        let french = compose_session(Locale::Fr, &facts);
+        assert_eq!(
+            french.title,
+            "VALORANT\u{a0}: connexion instable, 4 parties sur 5, la pire chez SFR"
+        );
+        assert_eq!(french.body, "Le détail est dans GameRoute.");
+        assert_eq!(
+            compose_session(Locale::En, &facts).title,
+            "VALORANT: unstable connection, 4 matches out of 5, the worst at SFR"
+        );
+        assert_eq!(
+            compose_session(Locale::Es, &facts).title,
+            "VALORANT: conexión inestable, 4 partidas de 5, la peor en SFR"
+        );
+    }
+
+    #[test]
+    fn matches_that_could_not_be_measured_are_told() {
+        let mut one = session(1, None);
+        one.unmeasured = 4;
+        let text = compose_session(Locale::Fr, &one);
+        assert_eq!(
+            text.title,
+            "VALORANT\u{a0}: bonne connexion pendant la partie mesurée"
+        );
+        assert_eq!(text.body, "4 parties n’ont pas pu être mesurées.");
+
+        let mut hit = session(
+            3,
+            Some((1, fault(Severity::Critical, Some(FaultZone::Isp), Some(SFR)))),
+        );
+        hit.unmeasured = 1;
+        assert_eq!(
+            compose_session(Locale::En, &hit).body,
+            "Your router is not the cause. 1 match could not be measured. The details are in GameRoute."
         );
     }
 

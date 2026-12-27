@@ -56,6 +56,7 @@ impl Notifier for SystemNotifier {
         Toast::new(app_id)
             .title(&alert.title)
             .text1(&alert.body)
+            .sound(None)
             .on_activated(move |_| {
                 open_page(&app, &page);
                 Ok(())
@@ -154,8 +155,10 @@ impl AlertService {
             &SessionFacts {
                 game: game.to_string(),
                 matches: outcome.measured,
+                unmeasured: outcome.pending,
                 trouble: outcome.trouble.map(|trouble| SessionTrouble {
                     affected: trouble.affected,
+                    single_place: trouble.single_place,
                     fault: Fault {
                         status,
                         cause: trouble.cause,

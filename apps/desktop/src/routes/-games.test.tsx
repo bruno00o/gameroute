@@ -68,6 +68,7 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     city: null,
     ips: ['162.249.72.5'],
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     lastPlayedAt: new Date(2026, 9, 4, 21, 0).toISOString(),
     basis: {
       source: 'trace',
@@ -80,6 +81,7 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     usual: { medianMs: 12.2, sampleCount: 18 },
     status: 'watch',
     lastIncident: null,
+    cause: null,
     troubledCount: 0,
     worstIncident: null,
     ...overrides,
