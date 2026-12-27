@@ -198,3 +198,5 @@ export const onLiveStatus = (cb: (status: LiveStatus | null) => void): Promise<U
   listen<LiveStatus | null>('live-status', e => cb(e.payload))
 export const onMonitoringChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen('monitoring-changed', () => cb())
+export const onNotificationOpened = (cb: (page: string) => void): Promise<UnlistenFn> =>
+  listen<string>('notification-opened', e => cb(e.payload))

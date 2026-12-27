@@ -1,22 +1,23 @@
 use std::sync::{Mutex, PoisonError};
 
 use chrono::{DateTime, Duration, Utc};
-use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
+use tauri::{AppHandle, Emitter, Manager};
 
-use super::alert_text::{compose, AlertFacts, Locale, Place};
+use super::alert_text::{compose, compose_session, Fault, Locale, SessionFacts, SessionTrouble};
 use super::app_settings::SettingsStore;
+use super::matches::SessionOutcome;
+use super::tray::show_main_window;
 use super::usual::parse;
 use crate::config::{ALERT_COOLDOWN_SECS, ALERT_CRITICAL_SECS};
-use crate::models::insights::IncidentCause;
-use crate::models::live_status::{LivePoint, LiveState, LiveStatus};
-use crate::models::settings::AppSettings;
+use crate::models::live_status::{LiveState, LiveStatus};
+use crate::models::settings::{AppSettings, RecapMode};
 use crate::models::severity::Severity;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
     pub title: String,
     pub body: String,
+    pub page: String,
 }
 
 pub trait Notifier: Send + Sync {
@@ -33,8 +34,42 @@ impl SystemNotifier {
     }
 }
 
+fn open_page(app: &AppHandle, page: &str) {
+    show_main_window(app);
+    if let Err(e) = app.emit("notification-opened", page) {
+        log::warn!("Failed to emit notification-opened: {}", e);
+    }
+}
+
+#[cfg(windows)]
 impl Notifier for SystemNotifier {
     fn notify(&self, alert: &Alert) -> Result<(), String> {
+        use tauri_winrt_notification::Toast;
+
+        let app_id = if tauri::is_dev() {
+            Toast::POWERSHELL_APP_ID
+        } else {
+            &self.app.config().identifier
+        };
+        let app = self.app.clone();
+        let page = alert.page.clone();
+        Toast::new(app_id)
+            .title(&alert.title)
+            .text1(&alert.body)
+            .on_activated(move |_| {
+                open_page(&app, &page);
+                Ok(())
+            })
+            .show()
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(not(windows))]
+impl Notifier for SystemNotifier {
+    fn notify(&self, alert: &Alert) -> Result<(), String> {
+        use tauri_plugin_notification::NotificationExt;
+
         self.app
             .notification()
             .builder()
@@ -97,6 +132,49 @@ impl AlertService {
         }
         true
     }
+
+    pub fn session_ended(
+        &self,
+        session_id: i64,
+        game: &str,
+        outcome: SessionOutcome,
+        settings: &AppSettings,
+    ) -> bool {
+        let wanted = match settings.alerts.session_recap {
+            RecapMode::Always => true,
+            RecapMode::Changed => outcome.trouble.is_some(),
+            RecapMode::Never => false,
+        };
+        if !wanted || outcome.measured == 0 {
+            return false;
+        }
+        let status = outcome.status;
+        let text = compose_session(
+            Locale::from_code(settings.locale.as_deref()),
+            &SessionFacts {
+                game: game.to_string(),
+                matches: outcome.measured,
+                trouble: outcome.trouble.map(|trouble| SessionTrouble {
+                    affected: trouble.affected,
+                    fault: Fault {
+                        status,
+                        cause: trouble.cause,
+                        zone: trouble.zone,
+                        operator: trouble.operator,
+                    },
+                }),
+            },
+        );
+        let alert = Alert {
+            title: text.title,
+            body: text.body,
+            page: format!("/sessions/{session_id}"),
+        };
+        if let Err(e) = self.notifier.notify(&alert) {
+            log::warn!("Failed to show the session summary: {}", e);
+        }
+        true
+    }
 }
 
 fn critical_for(status: &LiveStatus, now: DateTime<Utc>) -> Option<(MatchKey, i64)> {
@@ -114,43 +192,21 @@ fn critical_for(status: &LiveStatus, now: DateTime<Utc>) -> Option<(MatchKey, i6
 
 fn alert_for(status: &LiveStatus, seconds: i64, locale: Locale) -> Option<Alert> {
     let primary = status.primary.as_ref()?;
-    let cause = status.cause.or(primary.cause)?;
-    let (value, lower_bound) = match cause {
-        IncidentCause::Loss => match (primary.loss_pct, primary.loss_floor_pct) {
-            (Some(loss), _) => (loss, false),
-            (None, Some(floor)) => (floor, true),
-            (None, None) => return None,
-        },
-        IncidentCause::Latency => (primary.median_ms?, primary.at_least),
-        IncidentCause::Jitter => (primary.jitter_ms?, false),
-    };
-    let place = if primary.point == LivePoint::Game {
-        Place::Game
-    } else if primary.at_least {
-        Place::Hop {
-            hop: primary.hop,
-            operator: primary.operator.clone(),
-        }
-    } else {
-        Place::Server
-    };
     let fault = status.fault.as_ref();
     let text = compose(
         locale,
-        &AlertFacts {
-            seconds,
-            cause,
-            value,
-            lower_bound,
-            place,
-            usual_ms: primary.usual.median_ms,
+        &Fault {
+            status: status.status,
+            cause: Some(status.cause.or(primary.cause)?),
             zone: fault.map(|fault| fault.zone),
             operator: fault.and_then(|fault| fault.operator.clone()),
         },
+        seconds,
     );
     Some(Alert {
         title: text.title,
         body: text.body,
+        page: "/live".to_string(),
     })
 }
 
@@ -162,6 +218,21 @@ pub fn watch(app: &AppHandle, status: &LiveStatus) {
         return;
     };
     service.observe(status, &store.get(), Utc::now());
+}
+
+pub fn wants_session_recap(app: &AppHandle) -> bool {
+    app.try_state::<SettingsStore>()
+        .is_some_and(|store| store.get().alerts.session_recap != RecapMode::Never)
+}
+
+pub fn session_ended(app: &AppHandle, session_id: i64, game: &str, outcome: SessionOutcome) {
+    let (Some(service), Some(store)) = (
+        app.try_state::<AlertService>(),
+        app.try_state::<SettingsStore>(),
+    ) else {
+        return;
+    };
+    service.session_ended(session_id, game, outcome, &store.get());
 }
 
 #[cfg(test)]

@@ -381,6 +381,7 @@ export type AlertSettings = {
   criticalAlert: boolean
   doNotDisturb: boolean
   recap: RecapMode
+  sessionRecap: RecapMode
 }
 
 export type AppSettings = {

@@ -76,20 +76,49 @@ function AlertSettingsScreen() {
       <SettingsSection title={m.alerts_after_title()}>
         <SettingRow label={m.alerts_recap()} description={m.alerts_recap_description()}>
           {alerts && (
-            <Segmented<RecapMode>
+            <RecapChoice
               label={m.alerts_recap()}
               value={alerts.recap}
-              onValueChange={recap => change({ recap })}
-              options={recapOptions.map(option => ({
-                value: option.value,
-                label: option.label(),
-              }))}
+              onChange={recap => change({ recap })}
+            />
+          )}
+        </SettingRow>
+      </SettingsSection>
+      <SettingsSection title={m.alerts_session_title()}>
+        <SettingRow
+          label={m.alerts_session_recap()}
+          description={m.alerts_session_recap_description()}
+        >
+          {alerts && (
+            <RecapChoice
+              label={m.alerts_session_recap()}
+              value={alerts.sessionRecap}
+              onChange={sessionRecap => change({ sessionRecap })}
             />
           )}
         </SettingRow>
       </SettingsSection>
       <Thresholds />
     </>
+  )
+}
+
+function RecapChoice({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: RecapMode
+  onChange: (value: RecapMode) => void
+}) {
+  return (
+    <Segmented<RecapMode>
+      label={label}
+      value={value}
+      onValueChange={onChange}
+      options={recapOptions.map(option => ({ value: option.value, label: option.label() }))}
+    />
   )
 }
 

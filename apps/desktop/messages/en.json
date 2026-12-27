@@ -843,7 +843,7 @@
   "alerts_recap": "Show the summary",
   "alerts_recap_description": "A notice inside GameRoute, never over the game.",
   "alerts_recap_always": "Always",
-  "alerts_recap_changed": "If something moved",
+  "alerts_recap_changed": "If there was a problem",
   "alerts_recap_never": "Never",
   "alerts_thresholds_title": "Thresholds",
   "alerts_thresholds_description": "The same thresholds are used everywhere in GameRoute. They apply to the measure taken up to the server or up to the last router that answers.",
@@ -1209,5 +1209,8 @@
   "plain_mini_idle": "Start a game and the measurement will begin on its own.",
   "plain_mini_frozen": "Measurement interrupted",
   "plain_mini_frozen_body": "No new measurement for {duration}.",
-  "match_end_title_trouble": "Match over. {trouble}"
+  "match_end_title_trouble": "Match over. {trouble}",
+  "alerts_session_title": "When the game closes",
+  "alerts_session_recap": "Send the summary",
+  "alerts_session_recap_description": "One Windows notification per session: good connection, or where the problem was. A click opens the session."
 }

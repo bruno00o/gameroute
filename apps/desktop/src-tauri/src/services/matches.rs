@@ -123,6 +123,31 @@ pub async fn matched_sessions(
         .collect())
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionOutcome {
+    pub measured: u32,
+    pub pending: u32,
+    pub status: Severity,
+    pub trouble: Option<MatchTrouble>,
+}
+
+pub fn outcome(matches: &[SessionMatch]) -> Option<SessionOutcome> {
+    let status = matches
+        .iter()
+        .map(|game| game.flow.status)
+        .max_by_key(|status| rank(*status))?;
+    let pending = matches
+        .iter()
+        .filter(|game| game.flow.status == Severity::Unmeasured)
+        .count();
+    Some(SessionOutcome {
+        measured: (matches.len() - pending) as u32,
+        pending: pending as u32,
+        status,
+        trouble: trouble(matches),
+    })
+}
+
 pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
     let measured: Vec<&MeasuredFlow> = matches
         .iter()

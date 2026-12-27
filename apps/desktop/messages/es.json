@@ -843,7 +843,7 @@
   "alerts_recap": "Mostrar el resumen",
   "alerts_recap_description": "Un aviso dentro de GameRoute, nunca encima del juego.",
   "alerts_recap_always": "Siempre",
-  "alerts_recap_changed": "Si algo cambió",
+  "alerts_recap_changed": "Si hubo un problema",
   "alerts_recap_never": "Nunca",
   "alerts_thresholds_title": "Umbrales",
   "alerts_thresholds_description": "Los mismos umbrales sirven en todo GameRoute. Se aplican a la medida tomada hasta el servidor o hasta el último router que responde.",
@@ -1209,5 +1209,8 @@
   "plain_mini_idle": "Abre un juego y la medición empezará sola.",
   "plain_mini_frozen": "Medición interrumpida",
   "plain_mini_frozen_body": "Ninguna medición nueva desde hace {duration}.",
-  "match_end_title_trouble": "Partida terminada. {trouble}"
+  "match_end_title_trouble": "Partida terminada. {trouble}",
+  "alerts_session_title": "Al cerrar el juego",
+  "alerts_session_recap": "Enviar el resumen",
+  "alerts_session_recap_description": "Una notificación de Windows por sesión: buena conexión, o dónde estaba el problema. Un clic abre la sesión."
 }

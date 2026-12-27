@@ -18,7 +18,12 @@ const settings: AppSettings = {
   minimizeToTray: true,
   sessionRetentionDays: 365,
   locale: 'en',
-  alerts: { criticalAlert: true, doNotDisturb: false, recap: 'changed' },
+  alerts: {
+    criticalAlert: true,
+    doNotDisturb: false,
+    recap: 'changed',
+    sessionRecap: 'always',
+  },
 }
 
 function renderScreen() {
@@ -49,6 +54,7 @@ describe('Alert settings', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
       'During the match',
       'After the match',
+      'When the game closes',
       'Thresholds',
     ])
     expect(document.querySelector('[data-slot=card], [data-slot=panel]')).toBeNull()
@@ -94,6 +100,7 @@ describe('Alert settings', () => {
       criticalAlert: false,
       doNotDisturb: false,
       recap: 'changed',
+      sessionRecap: 'always',
     })
     await waitFor(() => expect(toggle).not.toBeChecked())
   })
@@ -112,15 +119,33 @@ describe('Alert settings', () => {
       within(recap)
         .getAllByRole('button')
         .map(b => b.textContent)
-    ).toEqual(['Always', 'If something moved', 'Never'])
+    ).toEqual(['Always', 'If there was a problem', 'Never'])
     await userEvent.click(within(recap).getByRole('button', { name: 'Never' }))
     await waitFor(() =>
       expect(vi.mocked(setAlertSettings).mock.calls[1][0]).toEqual({
         criticalAlert: true,
         doNotDisturb: true,
         recap: 'never',
+        sessionRecap: 'always',
       })
     )
+  })
+
+  it('lets the summary at game close be limited to problems', async () => {
+    vi.mocked(setAlertSettings).mockImplementation(async alerts => ({ ...settings, alerts }))
+    renderScreen()
+
+    const recap = await screen.findByRole('group', { name: 'Send the summary' })
+    expect(within(recap).getByRole('button', { name: 'Always' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await userEvent.click(within(recap).getByRole('button', { name: 'If there was a problem' }))
+
+    expect(vi.mocked(setAlertSettings).mock.calls[0][0]).toEqual({
+      ...settings.alerts,
+      sessionRecap: 'changed',
+    })
   })
 
   it('reads the thresholds from the backend', async () => {

@@ -14,6 +14,7 @@ pub mod live_status;
 pub mod matches;
 pub mod mini_window;
 pub mod network_capture;
+pub mod operators;
 pub mod recap;
 pub mod report_share;
 pub mod reverse_dns;

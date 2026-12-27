@@ -142,6 +142,7 @@ mod tests {
                     critical_alert: true,
                     do_not_disturb: false,
                     recap: RecapMode::Changed,
+                    session_recap: RecapMode::Always,
                 },
             }
         );
@@ -265,6 +266,7 @@ mod tests {
         assert!(!settings.alerts.critical_alert);
         assert!(!settings.alerts.do_not_disturb);
         assert_eq!(settings.alerts.recap, RecapMode::Never);
+        assert_eq!(settings.alerts.session_recap, RecapMode::Always);
 
         std::fs::write(&path, r#"{"locale":"xx"}"#).unwrap();
         assert_eq!(SettingsStore::load(path).get().locale, None);

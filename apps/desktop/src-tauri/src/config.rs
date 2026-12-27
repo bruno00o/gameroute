@@ -166,6 +166,10 @@ pub const ALERT_CRITICAL_SECS: i64 = 30;
 
 pub const ALERT_COOLDOWN_SECS: i64 = 600;
 
+pub const SESSION_RECAP_POLL_SECS: u64 = 5;
+
+pub const SESSION_RECAP_MAX_POLLS: u32 = 24;
+
 pub const SUPPORTED_LOCALES: [&str; 3] = ["en", "fr", "es"];
 
 // ── Database ──────────────────────────────────────────────────────────────

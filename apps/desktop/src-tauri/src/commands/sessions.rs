@@ -12,7 +12,7 @@ use crate::models::recap::MatchRecap;
 use crate::models::session::{SessionDetail, SessionListFilter, SessionListPage, SessionMatch};
 use crate::models::traceroute_record::TracerouteWithHops;
 use crate::services::live_probe::{self, attach::attach_live_measures};
-use crate::services::matches::LiveRecords;
+use crate::services::matches::{LiveRecords, SessionOutcome};
 use crate::services::recap::{build_recap, RecapInput};
 use crate::services::trace_targets::{retry_targets, TraceTarget};
 use crate::services::usual::{match_history, MatchHistory};
@@ -69,6 +69,16 @@ async fn session_list_page(
         first_started_at: sessions.get_first_started_at().await?,
         games: sessions.get_session_games().await?,
     })
+}
+
+pub(super) async fn session_outcome(
+    session_id: i64,
+) -> Result<Option<SessionOutcome>, CommandError> {
+    Ok(rated_history()
+        .await?
+        .sessions
+        .get(&session_id)
+        .and_then(|session| matches::outcome(&session.matches)))
 }
 
 async fn rated_history() -> Result<MatchHistory, CommandError> {
