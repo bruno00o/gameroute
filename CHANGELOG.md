@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.23](https://github.com/bruno00o/gameroute/compare/v0.1.22...v0.1.23) (2026-12-27)
+
+
+### Features
+
+* **desktop:** answer in plain words on every page ([#98](https://github.com/bruno00o/gameroute/issues/98)) ([ba24716](https://github.com/bruno00o/gameroute/commit/ba24716e9451d5602040b66c83655729ef982348))
+
 ## [0.1.22](https://github.com/bruno00o/gameroute/compare/v0.1.21...v0.1.22) (2026-12-25)
 
 
