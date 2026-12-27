@@ -156,19 +156,19 @@ fn shorten(text: &str, max_chars: usize) -> String {
 fn status_label(status: Severity, lang: Locale) -> &'static str {
     match (lang, status) {
         (Locale::Fr, Severity::Ok) => "Bon",
-        (Locale::Fr, Severity::Watch) => "À surveiller",
-        (Locale::Fr, Severity::Degraded) => "Dégradé",
-        (Locale::Fr, Severity::Critical) => "Critique",
+        (Locale::Fr, Severity::Watch) => "Un peu instable",
+        (Locale::Fr, Severity::Degraded) => "Instable",
+        (Locale::Fr, Severity::Critical) => "Très instable",
         (Locale::Fr, Severity::Unmeasured) => "Non mesurable",
         (Locale::En, Severity::Ok) => "Good",
-        (Locale::En, Severity::Watch) => "Watch",
-        (Locale::En, Severity::Degraded) => "Degraded",
-        (Locale::En, Severity::Critical) => "Critical",
+        (Locale::En, Severity::Watch) => "Slightly unstable",
+        (Locale::En, Severity::Degraded) => "Unstable",
+        (Locale::En, Severity::Critical) => "Very unstable",
         (Locale::En, Severity::Unmeasured) => "Not measurable",
         (Locale::Es, Severity::Ok) => "Bueno",
-        (Locale::Es, Severity::Watch) => "Vigilar",
-        (Locale::Es, Severity::Degraded) => "Degradado",
-        (Locale::Es, Severity::Critical) => "Crítico",
+        (Locale::Es, Severity::Watch) => "Algo inestable",
+        (Locale::Es, Severity::Degraded) => "Inestable",
+        (Locale::Es, Severity::Critical) => "Muy inestable",
         (Locale::Es, Severity::Unmeasured) => "No medible",
     }
 }
@@ -367,9 +367,9 @@ mod tests {
         );
         live.status = Severity::Degraded;
 
-        assert!(tooltip(input(&live), Locale::Fr).ends_with(", Dégradé"));
+        assert!(tooltip(input(&live), Locale::Fr).ends_with(", Instable"));
         live.status = Severity::Critical;
-        assert!(tooltip(input(&live), Locale::En).ends_with(", Critical"));
+        assert!(tooltip(input(&live), Locale::En).ends_with(", Very unstable"));
     }
 
     #[test]
