@@ -170,6 +170,16 @@ pub const SESSION_RECAP_POLL_SECS: u64 = 5;
 
 pub const SESSION_RECAP_MAX_POLLS: u32 = 24;
 
+pub const FELT_LAG_BEFORE_SECS: i64 = 30;
+
+pub const FELT_LAG_AFTER_SECS: i64 = 10;
+
+pub const FELT_LAG_AROUND_SECS: i64 = 60;
+
+pub const FELT_LAG_MIN_NETWORK_LOSS: i64 = 2;
+
+pub const FELT_LAG_SPIKE_MS: f64 = 100.0;
+
 pub const SUPPORTED_LOCALES: [&str; 3] = ["en", "fr", "es"];
 
 // ── Database ──────────────────────────────────────────────────────────────

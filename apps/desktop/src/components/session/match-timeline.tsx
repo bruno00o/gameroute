@@ -21,11 +21,14 @@ const cellFill: Record<Severity, string> = {
     'bg-[repeating-linear-gradient(45deg,var(--line-strong)_0_1.5px,transparent_1.5px_5px)]',
 }
 
+type TimelineMarker = { offsetSecs: number; label: string }
+
 type MatchTimelineProps = {
   cells: TimelineCell[]
   bucketSecs: number
   durationSecs: number
   latency?: boolean
+  markers?: TimelineMarker[]
   className?: string
 }
 
@@ -108,11 +111,38 @@ function cellTitle(cell: TimelineCell, bucketSecs: number): string {
   return [range, severityLabel(cell.status), ping].filter(Boolean).join(', ')
 }
 
+function Markers({ markers, total }: { markers: TimelineMarker[]; total: number }) {
+  return (
+    <div aria-hidden="true" data-slot="timeline-markers" className="relative h-5">
+      {markers.map(({ offsetSecs, label }) => {
+        const left = Math.min(100, Math.max(0, (offsetSecs / total) * 100))
+        return (
+          <span
+            key={offsetSecs}
+            style={{ left: `${left}%` }}
+            className="border-foreground absolute top-0 h-[38px] border-l-2"
+          >
+            <span
+              className={cn(
+                'text-label text-foreground absolute top-0 font-semibold whitespace-nowrap',
+                left > 70 ? 'right-2' : 'left-1.5'
+              )}
+            >
+              {label}
+            </span>
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 function MatchTimeline({
   cells,
   bucketSecs,
   durationSecs,
   latency = true,
+  markers = [],
   className,
 }: MatchTimelineProps) {
   const total = Math.max(durationSecs, cells.length * bucketSecs, 1)
@@ -127,6 +157,7 @@ function MatchTimeline({
       className={cn('flex flex-col gap-1.5', className)}
     >
       {latency && <Latency cells={cells} />}
+      {markers.length > 0 && <Markers markers={markers} total={total} />}
       <ol aria-hidden="true" className="flex h-3 gap-px">
         {cells.map(cell => (
           <li
@@ -159,4 +190,4 @@ function MatchTimeline({
   )
 }
 
-export { MatchTimeline, type MatchTimelineProps }
+export { MatchTimeline, type MatchTimelineProps, type TimelineMarker }

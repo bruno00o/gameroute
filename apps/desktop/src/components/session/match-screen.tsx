@@ -32,6 +32,7 @@ import {
   type TraceTiming,
 } from '@/lib/matches'
 import { matchAnswer } from '@/lib/answer'
+import { networkName, withFeltLags } from '@/lib/felt-lag'
 import { hasRecap, primaryPoint } from '@/lib/recap'
 import { directPeering, formatRouteMs, hopCount } from '@/lib/route'
 import { cn } from '@/lib/utils'
@@ -46,12 +47,12 @@ import { HopList } from '@/components/route/hop-list'
 import { RouteMap } from '@/components/route/route-map'
 import { RouteStrip } from '@/components/route/route-strip'
 import { RecapFacts, RecapPointsPanel, RecapTimelinePanel } from '@/components/session/recap-panels'
-import { MatchTimeline } from '@/components/session/match-timeline'
+import { FeltLags, type FeltLagActions } from '@/components/session/felt-lags'
 import { SessionHeader } from '@/components/session/session-screen'
 import { Verdict } from '@/components/session/verdict'
 import { StatusPill } from '@/components/status/status-pill'
 
-type MatchScreenProps = {
+type MatchScreenProps = Partial<FeltLagActions> & {
   detail: SessionDetail
   matches: SessionMatch[]
   match: SessionMatch
@@ -338,6 +339,8 @@ function MatchScreen({
   recapPending = false,
   onSelectMatch,
   onPrepareReport,
+  onAddLag,
+  onRemoveLag,
 }: MatchScreenProps) {
   const index = matches.findIndex(item => item.periodId === match.periodId)
   const previous = index > 0 ? matches[index - 1] : undefined
@@ -355,6 +358,18 @@ function MatchScreen({
   const answer = useMemo(
     () => matchAnswer(match, detail.traceroutes, { thresholds, ongoing }),
     [match, detail.traceroutes, ongoing, thresholds]
+  )
+  const told = withFeltLags(answer, recap?.feltLags ?? [])
+  const feltLags = hasRecap(recap) && (!detailed || onAddLag || recap.feltLags.length > 0) && (
+    <FeltLags
+      key={match.periodId}
+      recap={recap}
+      game={detail.gameName}
+      network={networkName(answer.steps)}
+      timeline={!detailed}
+      onAddLag={onAddLag}
+      onRemoveLag={onRemoveLag}
+    />
   )
   const title = `${m.match_title({ number: String(match.number) })}, ${formatClock(match.startedAt)} → ${formatClock(match.endedAt)}`
 
@@ -452,24 +467,15 @@ function MatchScreen({
             {verdict.sentences.length > 0 ? verdict.sentences.join(' ') : null}
           </Verdict>
         ) : (
-          <AnswerCard answer={answer} onPrepareReport={onPrepareReport} />
+          <AnswerCard answer={told} onPrepareReport={onPrepareReport} />
         )}
         {recapPending ? (
           <Skeleton data-slot="timeline-pending" className="h-56 w-full" />
         ) : (
-          hasRecap(recap) &&
-          (detailed ? (
-            <RecapTimelinePanel recap={recap} />
-          ) : (
-            <Panel label={m.plain_timeline()}>
-              <MatchTimeline
-                cells={recap.cells}
-                bucketSecs={recap.bucketSecs}
-                durationSecs={recap.durationSecs}
-                latency={false}
-              />
-            </Panel>
-          ))
+          <>
+            {detailed && hasRecap(recap) && <RecapTimelinePanel recap={recap} />}
+            {feltLags}
+          </>
         )}
         {detailed ? (
           panels

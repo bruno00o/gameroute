@@ -11,17 +11,27 @@ import {
 } from '@tanstack/react-router'
 
 import {
+  addFeltLag,
   getMatchRecap,
   getSessionDetail,
   getSessionMatches,
   getSeverityThresholds,
   retryTraceroutes,
 } from '@/lib/tauri'
-import { matchRecap, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
+import {
+  at,
+  feltLag,
+  matchRecap,
+  sessionDetail,
+  sessionMatches,
+  thresholds,
+} from '@/test/session-fixtures'
 import { Route as SessionRoute } from './$id'
 import { Route as MatchRoute } from './$id.matches.$n'
 
 vi.mock('@/lib/tauri', () => ({
+  addFeltLag: vi.fn(),
+  removeFeltLag: vi.fn(),
   getMatchRecap: vi.fn(),
   getSessionDetail: vi.fn(),
   getSessionMatches: vi.fn(),
@@ -134,6 +144,26 @@ describe('Match route', () => {
     expect(await screen.findByText('This match is not in the session.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to the session' })).toBeInTheDocument()
   })
+  it('checks a felt lag and shows the answer without reloading the page', async () => {
+    const user = userEvent.setup()
+    vi.mocked(addFeltLag).mockResolvedValue({
+      id: 1,
+      sessionId: 1,
+      feltAt: at(16, 9),
+      precise: false,
+    })
+    vi.mocked(getMatchRecap)
+      .mockResolvedValueOnce(matchRecap())
+      .mockResolvedValue(matchRecap({ feltLags: [feltLag()] }))
+    renderAt('/sessions/1/matches/2')
+
+    await user.click(await screen.findByRole('button', { name: 'I felt a lag' }))
+    await user.click(screen.getByRole('button', { name: 'Check this moment' }))
+
+    expect(await screen.findByText(/^GameRoute saw nothing at/)).toBeInTheDocument()
+    expect(addFeltLag).toHaveBeenCalledExactlyOnceWith(1, expect.any(String), false)
+  })
+
   it('adds the timeline of the match when it was measured live', async () => {
     vi.mocked(getMatchRecap).mockResolvedValue(matchRecap())
     renderAt('/sessions/1/matches/2')

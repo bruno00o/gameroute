@@ -1,9 +1,11 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { SessionMatch } from '@/types/backend'
 import {
+  at,
+  feltLag,
   matchRecap,
   measure,
   recapIncident,
@@ -92,6 +94,56 @@ describe('MatchScreen in plain words', () => {
     expect(answerCard().querySelector('[data-slot=answer-advice]')).toBeNull()
     expect(screen.getByRole('button', { name: 'Prepare a report' })).toBeInTheDocument()
     expect(screen.getByText(/^VALORANT, 6\smin 36\ss$/)).toBeInTheDocument()
+  })
+})
+
+describe('Felt lags on the match page', () => {
+  it('lets the player pick a moment of the match and check it', async () => {
+    const user = userEvent.setup()
+    const onAddLag = vi.fn()
+    renderMatch(1, { detailed: false, recap: matchRecap(), onAddLag })
+
+    await user.click(screen.getByRole('button', { name: 'I felt a lag' }))
+    const slider = screen.getByRole('slider', { name: 'When was it?' })
+    expect(slider).toHaveFocus()
+    fireEvent.change(slider, { target: { value: '11' } })
+    expect(document.querySelector('[data-slot=timeline-markers]')).toHaveTextContent(/^Your lag, /)
+    await user.click(screen.getByRole('button', { name: 'Check this moment' }))
+
+    expect(onAddLag).toHaveBeenCalledExactlyOnceWith(new Date(at(16, 5)).toISOString())
+    expect(screen.queryByRole('slider')).toBeNull()
+  })
+
+  it('answers each lag, changes the title and can forget it', async () => {
+    const user = userEvent.setup()
+    const onRemoveLag = vi.fn()
+    const lag = feltLag({ id: 9, game: { trace: 'loss', at: at(16, 5) } })
+    renderMatch(1, {
+      detailed: false,
+      recap: matchRecap({ feltLags: [lag] }),
+      onAddLag: vi.fn(),
+      onRemoveLag,
+    })
+
+    expect(answerCard()).toHaveTextContent(/Good connection, except for a lag at/)
+    const panel = region('The match, minute by minute')
+    expect(within(panel).getByRole('heading', { level: 3 })).toHaveTextContent(/^You were right/)
+    expect(within(panel).getByText('VALORANT').nextSibling).toHaveTextContent(/^Data lost at/)
+
+    await user.click(within(panel).getByRole('button', { name: /^Remove the lag at/ }))
+    expect(onRemoveLag).toHaveBeenCalledExactlyOnceWith(9)
+  })
+
+  it('asks for nothing when there is no measure to compare with', () => {
+    renderMatch(1, { detailed: false, recap: null, onAddLag: vi.fn() })
+
+    expect(screen.queryByRole('button', { name: 'I felt a lag' })).toBeNull()
+  })
+
+  it('stays available in the detailed view', () => {
+    renderMatch(1, { recap: matchRecap(), onAddLag: vi.fn() })
+
+    expect(within(region('Lags you felt')).getByRole('button')).toHaveTextContent('I felt a lag')
   })
 })
 

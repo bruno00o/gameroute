@@ -5,6 +5,7 @@ pub mod asn_resolver;
 pub mod capture_client;
 pub mod capture_health;
 pub mod epic_scanner;
+pub mod felt_lag;
 pub mod flow_kind;
 pub mod game_detection;
 pub mod game_logs;

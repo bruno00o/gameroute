@@ -1,5 +1,6 @@
 pub mod asn;
 pub mod export;
+pub mod felt_lags;
 pub mod games;
 pub mod insights;
 pub mod live_probe;

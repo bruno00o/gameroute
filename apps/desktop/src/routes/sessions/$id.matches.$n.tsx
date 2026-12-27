@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import * as m from '@/paraglide/messages'
 import type { SessionMatch } from '@/types/backend'
 import { formatDay } from '@/lib/format'
+import { useFeltLags } from '@/hooks/use-felt-lags'
 import { useMatchRecap } from '@/hooks/use-match-recap'
 import { useSessionData } from '@/hooks/use-session-data'
 import { useBreadcrumbStore } from '@/stores/breadcrumb-store'
@@ -36,6 +37,8 @@ function MatchPage() {
     match?.periodId,
     ongoing
   )
+
+  const { addLag, removeLag } = useFeltLags(sessionId)
 
   const backToSession = useCallback(
     () => navigate({ to: '/sessions/$id', params: { id } }),
@@ -92,6 +95,8 @@ function MatchPage() {
         recap={recap}
         onSelectMatch={selectMatch}
         recapPending={recapPending}
+        onAddLag={addLag}
+        onRemoveLag={removeLag}
         onPrepareReport={() => navigate({ to: '/reports', search: { session: sessionId } })}
       />
     </div>

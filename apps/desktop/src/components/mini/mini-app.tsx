@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { getMiniState, hideMiniWindow, setMiniCollapsed } from '@/lib/tauri'
 import { sourceOf } from '@/lib/mini'
 import { useSettingsStore } from '@/stores/settings-store'
+import { LagButton } from '@/components/mini/lag-button'
 import { MiniWindow } from '@/components/mini/mini-window'
 import { PlainMini } from '@/components/mini/plain-mini'
 import { useMiniLive, useNow } from '@/components/mini/use-mini-live'
@@ -37,6 +38,7 @@ export function MiniApp() {
         status={status}
         now={now}
         collapsed={collapsed}
+        footer={status?.state === 'live' && <LagButton sessionId={status.sessionId} />}
         onCollapsedChange={handleCollapsedChange}
         onClose={handleClose}
       />

@@ -934,6 +934,28 @@ export type MatchRecap = {
   points: RecapPoint[]
   cells: TimelineCell[]
   incidents: MatchIncident[]
+  feltLags: FeltLagReview[]
+}
+
+export type FeltLag = {
+  id: number
+  sessionId: number
+  feltAt: string
+  precise: boolean
+}
+
+export type LagFinding = {
+  trace: 'loss' | 'spike' | 'clear' | 'unmeasured'
+  at: string | null
+}
+
+export type FeltLagReview = {
+  id: number
+  feltAt: string
+  game: LagFinding
+  home: LagFinding
+  network: LagFinding
+  incident: MatchIncident | null
 }
 
 // ===== Shared reports =====

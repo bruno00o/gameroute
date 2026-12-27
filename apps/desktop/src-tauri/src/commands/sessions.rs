@@ -4,7 +4,7 @@ use crate::db::ip_metadata::IpMetadataRepository;
 use crate::db::sessions::SessionRepository;
 use crate::db::traceroutes::TracerouteRepository;
 use crate::db::{
-    get_analytics_repository, get_game_ping_repository, get_ip_metadata_repository,
+    get_analytics_repository, get_felt_lag_repository, get_game_ping_repository, get_ip_metadata_repository,
     get_ip_period_repository, get_live_probe_repository, get_match_incident_repository,
     get_session_repository, get_traceroute_repository, DbError,
 };
@@ -287,6 +287,13 @@ pub async fn get_match_recap(
             .map_err(|e| CommandError::internal(e.to_string()))?,
         None => Vec::new(),
     };
+    let felt_lags = match get_felt_lag_repository() {
+        Some(repo) => repo
+            .list_for_session(session_id)
+            .await
+            .map_err(|e| CommandError::internal(e.to_string()))?,
+        None => Vec::new(),
+    };
 
     Ok(build_recap(
         RecapInput {
@@ -295,6 +302,7 @@ pub async fn get_match_recap(
             pings: &pings,
             slices: &slices,
             incidents: &incidents,
+            felt_lags: &felt_lags,
         },
         live_probe::asn_of,
     ))

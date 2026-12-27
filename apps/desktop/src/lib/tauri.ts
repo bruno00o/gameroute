@@ -5,6 +5,7 @@ import type {
   AlertSettings,
   AppSettings,
   DetectedGame,
+  FeltLag,
   GameEndedEvent,
   GameListItem,
   GamePingSample,
@@ -144,6 +145,9 @@ export const getMatchIncidents = (sessionId: number) =>
   invoke<MatchIncident[]>('get_match_incidents', { sessionId })
 export const getMatchRecap = (sessionId: number, periodId: number) =>
   invoke<MatchRecap | null>('get_match_recap', { sessionId, periodId })
+export const addFeltLag = (sessionId: number, feltAt: string, precise: boolean) =>
+  invoke<FeltLag>('add_felt_lag', { sessionId, feltAt, precise })
+export const removeFeltLag = (id: number) => invoke<void>('remove_felt_lag', { id })
 
 // ===== Mini window and tray =====
 export const getMiniState = () => invoke<MiniState>('get_mini_state')

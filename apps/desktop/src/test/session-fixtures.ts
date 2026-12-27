@@ -1,4 +1,5 @@
 import type {
+  FeltLagReview,
   DbHop,
   MatchIncident,
   MatchRecap,
@@ -342,6 +343,19 @@ export function recapCells(count: number, flagged: number[] = []): TimelineCell[
   }))
 }
 
+export function feltLag(overrides: Partial<FeltLagReview> = {}): FeltLagReview {
+  const clear = { trace: 'clear' as const, at: null }
+  return {
+    id: 1,
+    feltAt: at(16, 5),
+    game: clear,
+    home: clear,
+    network: clear,
+    incident: null,
+    ...overrides,
+  }
+}
+
 export function matchRecap(overrides: Partial<MatchRecap> = {}): MatchRecap {
   return {
     sessionId: 1,
@@ -377,6 +391,7 @@ export function matchRecap(overrides: Partial<MatchRecap> = {}): MatchRecap {
     ],
     cells: recapCells(63, [25, 26]),
     incidents: [recapIncident()],
+    feltLags: [],
     ...overrides,
   }
 }

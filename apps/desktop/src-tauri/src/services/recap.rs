@@ -1,4 +1,5 @@
 use crate::config::LIVE_PROBE_SLICE_SECS;
+use crate::models::felt_lag::FeltLag;
 use crate::models::game_ping::GamePingSample;
 use crate::models::insights::{PingBasis, PingSource};
 use crate::models::ip_period::IpPeriod;
@@ -6,6 +7,7 @@ use crate::models::live_probe::LiveProbeSlice;
 use crate::models::live_status::{LivePoint, MatchIncident};
 use crate::models::recap::{MatchRecap, RecapPeak, RecapPoint, TimelineCell};
 use crate::models::severity::Severity;
+use crate::services::felt_lag;
 use crate::services::live_probe::attach::floor_basis;
 use crate::services::live_probe::stats::span;
 use crate::services::live_status::machine::gateway_basis;
@@ -220,6 +222,7 @@ pub struct RecapInput<'a> {
     pub pings: &'a [GamePingSample],
     pub slices: &'a [LiveProbeSlice],
     pub incidents: &'a [MatchIncident],
+    pub felt_lags: &'a [FeltLag],
 }
 
 pub fn build_recap(input: RecapInput, asn_of: impl Fn(&str) -> Option<u32>) -> Option<MatchRecap> {
@@ -257,6 +260,13 @@ pub fn build_recap(input: RecapInput, asn_of: impl Fn(&str) -> Option<u32>) -> O
         .find(|wanted| points.iter().any(|p| p.point == *wanted));
     let incidents = match_incidents(period, input.incidents, start, end);
     let cells = timeline(start, end, primary, &samples, &slices, &incidents);
+    let felt_lags = felt_lag::review(
+        input.felt_lags,
+        (start, end),
+        input.pings,
+        input.slices,
+        &incidents,
+    );
 
     Some(MatchRecap {
         session_id: input.session_id,
@@ -271,6 +281,7 @@ pub fn build_recap(input: RecapInput, asn_of: impl Fn(&str) -> Option<u32>) -> O
         points,
         cells,
         incidents,
+        felt_lags,
     })
 }
 
@@ -368,6 +379,7 @@ mod tests {
                 pings,
                 slices,
                 incidents,
+                felt_lags: &[],
             },
             |ip| (ip == "194.6.150.68").then_some(15557),
         )
