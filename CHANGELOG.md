@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.24](https://github.com/bruno00o/gameroute/compare/v0.1.23...v0.1.24) (2026-12-27)
+
+
+### Features
+
+* **desktop:** announce new versions in a notification ([#100](https://github.com/bruno00o/gameroute/issues/100)) ([5a4f3c6](https://github.com/bruno00o/gameroute/commit/5a4f3c65364a731137ca9c36fd7e819dcb000ef8))
+
 ## [0.1.23](https://github.com/bruno00o/gameroute/compare/v0.1.22...v0.1.23) (2026-12-27)
 
 
