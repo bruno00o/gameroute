@@ -39,10 +39,17 @@ function incident(overrides: Partial<MatchIncident>): MatchIncident {
 }
 
 describe('summarizeMatch', () => {
-  it('is clean when nothing went past watch', () => {
+  it('is clean when nothing was measured past a threshold', () => {
+    expect(summarizeMatch([], STARTED, NOW)).toEqual({ kind: 'clean', seconds: 0, worst: null })
+  })
+
+  it('tells a minor moment apart from a clean match', () => {
     const summary = summarizeMatch([incident({ status: 'watch' })], STARTED, NOW)
 
-    expect(summary).toEqual({ kind: 'clean', seconds: 0, worst: null })
+    expect(summary).toMatchObject({ kind: 'watch', seconds: 370 })
+    expect(shouldAnnounce('always', summary)).toBe(true)
+    expect(shouldAnnounce('changed', summary)).toBe(false)
+    expect(matchEndMessage(summary).title).toMatch(/slightly unstable/i)
   })
 
   it('adds up the degraded time and keeps the worst incident', () => {
@@ -86,28 +93,36 @@ describe('shouldAnnounce', () => {
 })
 
 describe('matchEndMessage', () => {
-  it('states the duration, the cause, the operator and the minutes', () => {
-    const summary = summarizeMatch([incident({})], STARTED, NOW)
-    const message = matchEndMessage(summary, STARTED, NOW)
+  const message = (overrides: Partial<MatchIncident>) =>
+    matchEndMessage(summarizeMatch([incident(overrides)], STARTED, NOW))
 
-    expect(message.title).toBe('Match over, degraded for 6 min 10 s')
-    expect(message.description).toBe('Loss at RETN from 22:40 to 28:50.')
+  it('says how long it lasted, where it came from and what is cleared', () => {
+    expect(message({})).toEqual({
+      title: 'Match over. Unstable connection for 6\u00a0min',
+      description:
+        'The problem was at RETN. Neither your router nor your internet provider is the cause.',
+    })
   })
 
-  it('names no operator when there is none', () => {
-    const summary = summarizeMatch([incident({ operator: null, status: 'critical' })], STARTED, NOW)
-    const message = matchEndMessage(summary, STARTED, NOW)
+  it('calls a high ping by its name and clears nobody when it is at home', () => {
+    expect(message({ cause: 'latency', status: 'critical', zone: 'home', operator: null })).toEqual(
+      {
+        title: 'Match over. Very high ping for 6\u00a0min',
+        description: 'The problem was at your place.',
+      }
+    )
+  })
 
-    expect(message.title).toContain('critical for')
-    expect(message.description).toBe('Loss from 22:40 to 28:50.')
+  it('accuses nobody when the origin is unknown', () => {
+    expect(message({ zone: null, operator: null }).description).toBe(
+      'The measurements do not tell where it came from.'
+    )
   })
 
   it('says nothing went wrong when the setting asks for every match', () => {
-    const message = matchEndMessage(summarizeMatch([], STARTED, NOW), STARTED, NOW)
-
-    expect(message).toEqual({
-      title: 'Match over with no incident',
-      description: 'No threshold crossed.',
+    expect(matchEndMessage(summarizeMatch([], STARTED, NOW))).toEqual({
+      title: 'Match over. Good connection',
+      description: 'No interruption measured.',
     })
   })
 })

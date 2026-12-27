@@ -20,6 +20,7 @@ function renderMatch(props: Partial<MatchScreenProps> = {}) {
       matches={matches}
       match={match}
       recap={matchRecap()}
+      detailed
       {...props}
     />
   )
@@ -45,7 +46,7 @@ describe('MatchTimeline', () => {
       'ok',
       'ok',
     ])
-    expect(cells[4]).toHaveAttribute('title', '2:00–2:30, Degraded, 14 ms')
+    expect(cells[4]).toHaveAttribute('title', '2:00–2:30, Unstable, 14 ms')
     expect(cells[1].className).toContain('bg-measured')
     expect(cells[4].className).toContain('bg-degraded')
   })
@@ -63,9 +64,9 @@ describe('MatchTimeline', () => {
     render(<MatchTimeline cells={recapCells(4)} bucketSecs={30} durationSecs={120} />)
 
     const legend = screen.getByRole('figure').querySelector('figcaption')!
-    expect(legend).toHaveTextContent('Under the thresholds')
+    expect(legend).toHaveTextContent('Normal')
     expect(legend).toHaveTextContent('No measurement')
-    expect(legend).not.toHaveTextContent('Degraded')
+    expect(legend).not.toHaveTextContent('Unstable')
   })
 })
 

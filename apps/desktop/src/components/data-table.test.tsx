@@ -83,7 +83,7 @@ describe('DataTable', () => {
     render(<DataTable columns={columns} rows={rows} defaultSort={{ key: 'status', dir: 'desc' }} />)
 
     expect(firstCells()).toEqual(['Valorant', 'Counter-Strike 2', 'League of Legends', 'Fortnite'])
-    const pill = within(screen.getByRole('row', { name: /Valorant/ })).getByText('Degraded')
+    const pill = within(screen.getByRole('row', { name: /Valorant/ })).getByText('Unstable')
     expect(pill.parentElement!.querySelector('[data-slot=severity-glyph]')).toBeInTheDocument()
   })
 

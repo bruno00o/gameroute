@@ -61,7 +61,12 @@ const settings: AppSettings = {
   minimizeToTray: true,
   sessionRetentionDays: 365,
   locale: null,
-  alerts: { criticalAlert: true, doNotDisturb: false, recap: 'changed' },
+  alerts: {
+    criticalAlert: true,
+    doNotDisturb: false,
+    recap: 'changed',
+    sessionRecap: 'always',
+  },
 }
 const miniState: MiniState = { open: false, collapsed: false, alwaysOnTop: false }
 

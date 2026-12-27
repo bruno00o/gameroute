@@ -18,7 +18,12 @@ const settings: AppSettings = {
   minimizeToTray: true,
   sessionRetentionDays: 365,
   locale: 'en',
-  alerts: { criticalAlert: true, doNotDisturb: false, recap: 'changed' },
+  alerts: {
+    criticalAlert: true,
+    doNotDisturb: false,
+    recap: 'changed',
+    sessionRecap: 'always',
+  },
 }
 
 function renderScreen() {
@@ -49,6 +54,7 @@ describe('Alert settings', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
       'During the match',
       'After the match',
+      'When the game closes',
       'Thresholds',
     ])
     expect(document.querySelector('[data-slot=card], [data-slot=panel]')).toBeNull()
@@ -58,7 +64,7 @@ describe('Alert settings', () => {
     renderScreen()
 
     const toggle = screen.getByRole('switch', {
-      name: 'Warn me when the connection turns critical',
+      name: 'Warn me when the connection turns very unstable',
     })
     await waitFor(() => expect(toggle).toBeEnabled())
     expect(toggle).toBeChecked()
@@ -67,7 +73,7 @@ describe('Alert settings', () => {
     ).not.toBeChecked()
     expect(
       await screen.findByText(
-        /after 30 s in the critical state: loss of at least 5%, jitter of at least 30 ms or ping 100 ms above your usual/
+        /after 30 s of very unstable connection: loss of at least 5%, jitter of at least 30 ms or ping 100 ms above your usual/
       )
     ).toBeInTheDocument()
   })
@@ -85,7 +91,7 @@ describe('Alert settings', () => {
     renderScreen()
 
     const toggle = screen.getByRole('switch', {
-      name: 'Warn me when the connection turns critical',
+      name: 'Warn me when the connection turns very unstable',
     })
     await waitFor(() => expect(toggle).toBeEnabled())
     await userEvent.click(toggle)
@@ -94,6 +100,7 @@ describe('Alert settings', () => {
       criticalAlert: false,
       doNotDisturb: false,
       recap: 'changed',
+      sessionRecap: 'always',
     })
     await waitFor(() => expect(toggle).not.toBeChecked())
   })
@@ -112,15 +119,33 @@ describe('Alert settings', () => {
       within(recap)
         .getAllByRole('button')
         .map(b => b.textContent)
-    ).toEqual(['Always', 'If something moved', 'Never'])
+    ).toEqual(['Always', 'If there was a problem', 'Never'])
     await userEvent.click(within(recap).getByRole('button', { name: 'Never' }))
     await waitFor(() =>
       expect(vi.mocked(setAlertSettings).mock.calls[1][0]).toEqual({
         criticalAlert: true,
         doNotDisturb: true,
         recap: 'never',
+        sessionRecap: 'always',
       })
     )
+  })
+
+  it('lets the summary at game close be limited to problems', async () => {
+    vi.mocked(setAlertSettings).mockImplementation(async alerts => ({ ...settings, alerts }))
+    renderScreen()
+
+    const recap = await screen.findByRole('group', { name: 'Send the summary' })
+    expect(within(recap).getByRole('button', { name: 'Always' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await userEvent.click(within(recap).getByRole('button', { name: 'If there was a problem' }))
+
+    expect(vi.mocked(setAlertSettings).mock.calls[0][0]).toEqual({
+      ...settings.alerts,
+      sessionRecap: 'changed',
+    })
   })
 
   it('reads the thresholds from the backend', async () => {
@@ -128,7 +153,7 @@ describe('Alert settings', () => {
 
     const table = await screen.findByRole('table', { name: 'Thresholds of each status' })
     const critical = within(table).getAllByRole('row')[3]
-    expect(critical).toHaveTextContent('Critical')
+    expect(critical).toHaveTextContent('Very unstable')
     expect(critical).toHaveTextContent('≥ 5%')
     expect(critical).toHaveTextContent('≥ 30 ms')
     expect(critical).toHaveTextContent('+100 ms')

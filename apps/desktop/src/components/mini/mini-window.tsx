@@ -17,11 +17,11 @@ import { cn } from '@/lib/utils'
 import type { LiveStatus } from '@/types/backend'
 import { LiveBadge } from '@/components/live-badge'
 import { LogoMark } from '@/components/logo-mark'
+import { MiniIconButton } from '@/components/mini/mini-icon-button'
 import { MiniSparkline } from '@/components/mini/mini-sparkline'
 import { SeverityGlyph } from '@/components/status/severity-glyph'
 import { severityText } from '@/components/status/severity-color'
 import { StatusPill } from '@/components/status/status-pill'
-import { Button } from '@/components/ui/button'
 
 export type MiniWindowProps = {
   status: LiveStatus | null
@@ -58,29 +58,6 @@ function frozenText(status: LiveStatus, now: number): string {
   return m.mini_frozen_samples({ seconds: secondsSince(status.lastSampleAt, now) ?? 0 })
 }
 
-function IconButton({
-  label,
-  onClick,
-  children,
-}: {
-  label: string
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="text-ink-subtle"
-    >
-      {children}
-    </Button>
-  )
-}
-
 export function MiniWindow({
   status,
   samples,
@@ -114,9 +91,9 @@ export function MiniWindow({
         />
         {live && <StatusPill status={status.status} size="sm" />}
         <span data-tauri-drag-region className="flex-1 self-stretch" />
-        <IconButton label={m.mini_expand()} onClick={() => onCollapsedChange(false)}>
+        <MiniIconButton label={m.mini_expand()} onClick={() => onCollapsedChange(false)}>
           <RiArrowUpSLine />
-        </IconButton>
+        </MiniIconButton>
       </div>
     )
   }
@@ -139,13 +116,13 @@ export function MiniWindow({
           {liveTitle(status)}
         </span>
         {!frozen && (
-          <IconButton label={m.mini_collapse()} onClick={() => onCollapsedChange(true)}>
+          <MiniIconButton label={m.mini_collapse()} onClick={() => onCollapsedChange(true)}>
             <RiArrowDownSLine />
-          </IconButton>
+          </MiniIconButton>
         )}
-        <IconButton label={m.mini_close()} onClick={onClose}>
+        <MiniIconButton label={m.mini_close()} onClick={onClose}>
           <RiCloseLine />
-        </IconButton>
+        </MiniIconButton>
       </div>
 
       <div data-tauri-drag-region className="flex flex-wrap items-baseline gap-1.5">

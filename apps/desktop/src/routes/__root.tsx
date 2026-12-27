@@ -20,6 +20,7 @@ import { useAutoStartMonitoring } from '@/hooks/use-auto-start-monitoring'
 import { useMatchEndToast } from '@/hooks/use-match-end-toast'
 import { useLiveSamples } from '@/hooks/use-live-samples'
 import { useMonitoringEvents } from '@/hooks/use-monitoring-events'
+import { useNotificationPage } from '@/hooks/use-notification-page'
 import { useServiceHealthCheck } from '@/hooks/use-service-health-check'
 import { useSyncLocale } from '@/hooks/use-sync-locale'
 import { useTracerouteEvents } from '@/hooks/use-traceroute-events'
@@ -68,6 +69,7 @@ function MainLayout() {
   useAutoStartMonitoring()
   useSyncLocale()
   useMatchEndToast()
+  useNotificationPage()
 
   useEffect(() => {
     checkForAppUpdatesOnStartup()

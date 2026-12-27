@@ -65,6 +65,7 @@ pub struct ServerMatch {
     pub game_name: String,
     pub server: Server,
     pub started_at: String,
+    pub measured: bool,
     pub sample: Option<PingSample>,
     pub incident: Option<ServerIncident>,
 }
@@ -231,6 +232,8 @@ fn live_incident(session_id: i64, game: &SessionMatch) -> Option<ServerIncident>
         },
         loss_pct: incident.loss_pct.unwrap_or(0.0),
         jitter_ms: incident.jitter_ms,
+        zone: incident.zone,
+        operator: incident.operator.clone(),
     })
 }
 
@@ -354,6 +357,7 @@ async fn server_matches(
                             .map(|(_, city)| city.to_string()),
                     },
                     started_at: game.flow.started_at.clone(),
+                    measured: game.flow.status != Severity::Unmeasured,
                     sample: sample(*session_id, game),
                     incident: live_incident(*session_id, game),
                 }
@@ -479,6 +483,7 @@ pub mod fixtures {
             game_name: game.to_string(),
             server,
             started_at: at.to_rfc3339(),
+            measured: false,
             sample: None,
             incident: None,
         }
@@ -487,6 +492,7 @@ pub mod fixtures {
     pub fn measured_sample(sample: PingSample) -> ServerMatch {
         ServerMatch {
             started_at: sample.match_started_at.clone(),
+            measured: true,
             sample: Some(sample.clone()),
             ..played("VALORANT", riot(RIOT_PARIS, None), sample.measured_at)
         }

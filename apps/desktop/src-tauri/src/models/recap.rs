@@ -1,3 +1,4 @@
+use super::felt_lag::FeltLagReview;
 use super::insights::PingBasis;
 use super::live_status::{LivePoint, MatchIncident};
 use super::severity::Severity;
@@ -50,4 +51,5 @@ pub struct MatchRecap {
     pub points: Vec<RecapPoint>,
     pub cells: Vec<TimelineCell>,
     pub incidents: Vec<MatchIncident>,
+    pub felt_lags: Vec<FeltLagReview>,
 }

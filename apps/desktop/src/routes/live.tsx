@@ -10,6 +10,7 @@ import { useServiceHealthCheck } from '@/hooks/use-service-health-check'
 import { useSessionData } from '@/hooks/use-session-data'
 import { useLiveStore } from '@/stores/live-store'
 import { useMonitoringStore } from '@/stores/monitoring-store'
+import { useSettingsStore } from '@/stores/settings-store'
 import { EmptyState } from '@/components/empty-state'
 import { FrozenNotice } from '@/components/live/frozen-notice'
 import { LiveMatch } from '@/components/live/live-match'
@@ -31,6 +32,7 @@ function LivePage() {
   const currentGame = useMonitoringStore(s => s.currentGame)
   const currentSessionId = useMonitoringStore(s => s.currentSessionId)
   const { isServiceRunning, isLoading } = useServiceHealthCheck()
+  const detailed = useSettingsStore(s => s.advancedMode)
 
   const screen = liveScreen(status, { isMonitoring, hasGame: currentGame != null })
   const sessionId = status?.sessionId ?? currentSessionId ?? 0
@@ -79,7 +81,7 @@ function LivePage() {
           actions={<MiniWindowButton />}
         />
         <div className="px-4 pt-5 pb-6 sm:px-6">
-          <LiveWaiting gameName={gameName} matches={matches ?? []} />
+          <LiveWaiting gameName={gameName} matches={matches ?? []} detailed={detailed} />
         </div>
       </div>
     )
@@ -95,7 +97,7 @@ function LivePage() {
     <div className="h-full overflow-y-auto">
       <SessionHeader
         title={title}
-        facts={match ? [flowServerLabel(match)] : []}
+        facts={match && detailed ? [flowServerLabel(match)] : []}
         actions={<MiniWindowButton />}
       />
       <div className="flex flex-col gap-4 px-4 pt-5 pb-6 sm:px-6">
@@ -108,6 +110,7 @@ function LivePage() {
           incidents={incidents}
           match={match}
           trace={trace}
+          detailed={detailed}
         />
       </div>
     </div>

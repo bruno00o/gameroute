@@ -123,7 +123,12 @@ beforeEach(() => {
     minimizeToTray: true,
     sessionRetentionDays: 365,
     locale: null,
-    alerts: { criticalAlert: true, doNotDisturb: false, recap: 'changed' },
+    alerts: {
+      criticalAlert: true,
+      doNotDisturb: false,
+      recap: 'changed',
+      sessionRecap: 'always',
+    },
   })
 })
 

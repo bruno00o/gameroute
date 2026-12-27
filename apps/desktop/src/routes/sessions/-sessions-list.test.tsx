@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionListItem, SessionListPage } from '@/types/backend'
 import { getSessionList } from '@/lib/tauri'
 import { Route } from './index'
+import { useSettingsStore } from '@/stores/settings-store'
 
 const navigate = vi.hoisted(() => vi.fn())
 
@@ -36,10 +37,12 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     uniqueIpCount: 12,
     tracerouteCount: 4,
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     medianPingMs: 17.6,
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }
@@ -95,6 +98,7 @@ const cells = (name: RegExp) => within(row(name)).getAllByRole('cell')
 const lastFilter = () => listSessions.mock.lastCall?.[0]
 
 beforeEach(() => {
+  useSettingsStore.setState({ advancedMode: true })
   listSessions.mockReset()
   navigate.mockReset()
 })
@@ -110,10 +114,10 @@ describe('Sessions list', () => {
     expect(screen.getByText('65 sessions since Jul 10')).toBeInTheDocument()
     expect(listSessions).toHaveBeenCalledWith({ toReview: false }, 20, 0)
 
-    const valorant = cells(/^VALORANT.*Watch/)
+    const valorant = cells(/^VALORANT.*Slightly unstable/)
     expect(valorant[3]).toHaveTextContent('4')
     expect(valorant[4].textContent).toBe(`≥${NB}18${NB}ms`)
-    expect(within(valorant[5]).getByText('Watch')).toBeInTheDocument()
+    expect(within(valorant[5]).getByText('Slightly unstable')).toBeInTheDocument()
     expect(valorant[5].querySelector('[data-slot=severity-glyph]')).toBeInTheDocument()
 
     const league = cells(/League of Legends/)
@@ -125,6 +129,81 @@ describe('Sessions list', () => {
       'up to the last responding router'
     )
     expect(within(league[5]).getByText('Good')).toBeInTheDocument()
+  })
+
+  it('says in words how each session went and where the problem was', async () => {
+    useSettingsStore.setState({ advancedMode: false })
+    listSessions.mockResolvedValue(
+      page([
+        session({
+          id: 1,
+          matchCount: 5,
+          status: 'critical',
+          trouble: {
+            affected: 4,
+            singlePlace: true,
+            cause: 'loss',
+            zone: 'isp',
+            operator: 'SFR SA',
+          },
+        }),
+        session({
+          id: 2,
+          matchCount: 1,
+          status: 'watch',
+          trouble: {
+            affected: 1,
+            singlePlace: true,
+            cause: 'latency',
+            zone: null,
+            operator: null,
+          },
+        }),
+        session({ id: 3, matchCount: 6, status: 'ok' }),
+        session({ id: 4, matchCount: 0, status: null }),
+        session({ id: 5, matchCount: 5, measuredCount: 1, status: 'ok' }),
+        session({
+          id: 6,
+          matchCount: 5,
+          measuredCount: 4,
+          status: 'degraded',
+          trouble: {
+            affected: 3,
+            singlePlace: false,
+            cause: 'loss',
+            zone: 'isp',
+            operator: 'SFR SA',
+          },
+        }),
+      ])
+    )
+    renderPage()
+
+    await screen.findByRole('row', { name: /Very unstable/ })
+    expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+      'Start',
+      'Game',
+      'Connection',
+      'Matches',
+      'Duration',
+    ])
+    const text = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map(item =>
+        within(item)
+          .getAllByRole('cell')
+          .slice(2, 4)
+          .map(cell => cell.textContent)
+      )
+    expect(text).toEqual([
+      ['Very unstable', '4 matches out of 5, at SFR'],
+      ['Ping a bit high', '1 match out of 1'],
+      ['Good connection', '6 matches'],
+      ['—', 'No match recognized'],
+      ['Good connection', '5 matches, 4 not measured'],
+      ['Unstable', '3 matches out of 4, the worst at SFR, 1 not measured'],
+    ])
   })
 
   it('never shows zero for a session it could not measure', async () => {
@@ -232,10 +311,10 @@ describe('Sessions list', () => {
     expect(picker).toHaveTextContent('Game:League of Legends')
 
     listSessions.mockResolvedValue(page([]))
-    await userEvent.click(screen.getByRole('button', { name: 'To review' }))
+    await userEvent.click(screen.getByRole('button', { name: 'With a problem' }))
     await waitFor(() => expect(lastFilter()).toEqual({ game: 'League of Legends', toReview: true }))
 
-    expect(await screen.findByText('No sessions to review')).toBeInTheDocument()
+    expect(await screen.findByText('No sessions with a problem')).toBeInTheDocument()
     expect(screen.getByText('No measured match went past a threshold.')).toBeInTheDocument()
 
     listSessions.mockResolvedValue(page(rows))

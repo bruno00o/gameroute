@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -11,17 +11,27 @@ import {
 } from '@tanstack/react-router'
 
 import {
+  addFeltLag,
   getMatchRecap,
   getSessionDetail,
   getSessionMatches,
   getSeverityThresholds,
   retryTraceroutes,
 } from '@/lib/tauri'
-import { matchRecap, sessionDetail, sessionMatches, thresholds } from '@/test/session-fixtures'
+import {
+  at,
+  feltLag,
+  matchRecap,
+  sessionDetail,
+  sessionMatches,
+  thresholds,
+} from '@/test/session-fixtures'
 import { Route as SessionRoute } from './$id'
 import { Route as MatchRoute } from './$id.matches.$n'
 
 vi.mock('@/lib/tauri', () => ({
+  addFeltLag: vi.fn(),
+  removeFeltLag: vi.fn(),
   getMatchRecap: vi.fn(),
   getSessionDetail: vi.fn(),
   getSessionMatches: vi.fn(),
@@ -134,12 +144,32 @@ describe('Match route', () => {
     expect(await screen.findByText('This match is not in the session.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to the session' })).toBeInTheDocument()
   })
+  it('checks a felt lag and shows the answer without reloading the page', async () => {
+    const user = userEvent.setup()
+    vi.mocked(addFeltLag).mockResolvedValue({
+      id: 1,
+      sessionId: 1,
+      feltAt: at(16, 9),
+      precise: false,
+    })
+    vi.mocked(getMatchRecap)
+      .mockResolvedValueOnce(matchRecap())
+      .mockResolvedValue(matchRecap({ feltLags: [feltLag()] }))
+    renderAt('/sessions/1/matches/2')
+
+    await user.click(await screen.findByRole('button', { name: 'I felt a lag' }))
+    await user.click(screen.getByRole('button', { name: 'Check this moment' }))
+
+    expect(await screen.findByText(/^GameRoute saw nothing at/)).toBeInTheDocument()
+    expect(addFeltLag).toHaveBeenCalledExactlyOnceWith(1, expect.any(String), false)
+  })
+
   it('adds the timeline of the match when it was measured live', async () => {
     vi.mocked(getMatchRecap).mockResolvedValue(matchRecap())
     renderAt('/sessions/1/matches/2')
 
     expect(
-      await screen.findByRole('region', { name: 'The match, in 30 s slices' })
+      await screen.findByRole('region', { name: 'The match, minute by minute' })
     ).toBeInTheDocument()
     expect(getMatchRecap).toHaveBeenCalledWith(1, 102)
   })
@@ -159,7 +189,7 @@ describe('Match route', () => {
 
     await screen.findByRole('heading', { level: 1 })
     expect(document.querySelector('[data-slot=timeline-pending]')).toBeInTheDocument()
-    expect(document.querySelector('[data-slot=verdict]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=answer]')).toBeInTheDocument()
   })
 
   it('prepares a report from the match', async () => {
@@ -169,5 +199,22 @@ describe('Match route', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/reports'))
     expect(router.state.location.search).toEqual({ session: 1 })
+  })
+
+  it('sums up the session, then opens a match from the list', async () => {
+    const user = userEvent.setup()
+    const router = renderAt('/sessions/1')
+
+    const answer = await waitFor(() => {
+      const found = document.querySelector('[data-slot=answer]') as HTMLElement
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(answer).toHaveTextContent('Good connection on the 2 matches measured')
+    const matches = screen.getByRole('region', { name: 'Matches' })
+    expect(within(matches).getByRole('row', { name: /Match 3/ })).toHaveTextContent('Not measured')
+
+    await user.click(within(matches).getByRole('row', { name: /Match 2/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/1/matches/2'))
   })
 })

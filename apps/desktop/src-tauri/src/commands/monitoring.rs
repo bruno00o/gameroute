@@ -1,4 +1,6 @@
+use super::sessions::session_outcome;
 use super::CommandError;
+use crate::config::{SESSION_RECAP_MAX_POLLS, SESSION_RECAP_POLL_SECS};
 use crate::db::ip_metadata::IpMetadataRepository;
 use crate::db::ip_periods::IpPeriodRepository;
 use crate::db::{
@@ -27,6 +29,7 @@ use crate::services::traceroute::{persist_traceroute_result, TracerouteJob};
 use crate::services::{GameDetector, TracerouteService};
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::RwLock;
 
@@ -77,6 +80,15 @@ fn make_on_game_ended(
             log::warn!("Failed to emit game-ended: {}", e);
         }
 
+        if let Some(session_id) = event.session_id {
+            tokio::spawn(announce_session(
+                app.clone(),
+                traceroute_service.clone(),
+                session_id,
+                event.game_name.clone(),
+            ));
+        }
+
         if !event.server_ips.is_empty() {
             let app = app.clone();
             let service = traceroute_service.clone();
@@ -84,6 +96,40 @@ fn make_on_game_ended(
                 run_traceroute_queue(app, service, event).await;
             });
         }
+    }
+}
+
+async fn announce_session(
+    app: AppHandle,
+    traceroute_service: Arc<TracerouteService>,
+    session_id: i64,
+    game: String,
+) {
+    if !alerts::wants_session_recap(&app) {
+        return;
+    }
+    let live = live_status(&app);
+    let mut idle_before = false;
+    for poll in 1..=SESSION_RECAP_MAX_POLLS {
+        tokio::time::sleep(Duration::from_secs(SESSION_RECAP_POLL_SECS)).await;
+        let last = poll == SESSION_RECAP_MAX_POLLS;
+        if !last && live.as_ref().is_some_and(|live| live.follows(session_id)) {
+            continue;
+        }
+        let idle = !traceroute_service.is_running().await;
+        let outcome = match session_outcome(session_id).await {
+            Ok(Some(outcome)) => outcome,
+            Ok(None) => return,
+            Err(e) => {
+                log::warn!("Failed to rate session {}: {}", session_id, e.message);
+                return;
+            }
+        };
+        if last || outcome.pending == 0 || (idle && idle_before) {
+            alerts::session_ended(&app, session_id, &game, outcome);
+            return;
+        }
+        idle_before = idle;
     }
 }
 

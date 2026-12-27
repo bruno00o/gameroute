@@ -1,3 +1,4 @@
+use super::live_status::FaultZone;
 use super::severity::Severity;
 use serde::{Deserialize, Serialize};
 
@@ -117,6 +118,8 @@ pub struct ServerIncident {
     pub usual: UsualPing,
     pub loss_pct: f64,
     pub jitter_ms: Option<f64>,
+    pub zone: Option<FaultZone>,
+    pub operator: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -128,12 +131,16 @@ pub struct ServerSummaryItem {
     pub city: Option<String>,
     pub ips: Vec<String>,
     pub match_count: u32,
+    pub measured_count: u32,
+    pub troubled_count: u32,
     pub last_played_at: String,
     pub basis: Option<PingBasis>,
     pub recent: Option<RecentPing>,
     pub usual: UsualPing,
     pub status: Option<Severity>,
+    pub cause: Option<IncidentCause>,
     pub last_incident: Option<ServerIncident>,
+    pub worst_incident: Option<ServerIncident>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

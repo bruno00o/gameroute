@@ -185,12 +185,16 @@ function server(overrides: Partial<ServerSummaryItem> = {}): ServerSummaryItem {
     city: 'Paris',
     ips: ['162.249.72.5'],
     matchCount: 20,
+    measuredCount: overrides.matchCount ?? 20,
     lastPlayedAt: at(28, 21),
     basis: basis(),
     recent: { medianMs: 17.8, lossPct: 0, sampleCount: 20 },
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'ok',
     lastIncident: null,
+    cause: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }

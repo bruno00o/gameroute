@@ -10,13 +10,14 @@ use crate::models::insights::{
 };
 use crate::models::severity::Severity;
 use crate::services::matches::{median, LiveRecords};
+use crate::services::severity::rank;
 use crate::services::usual::{
     assess, assessments, match_history, parse, pools, usual_ping, Assessment, PingSample, SampleId,
     ServerMatch,
 };
 use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, Utc};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 type ServerKey<'a> = (&'a str, Option<u32>, Option<&'a str>, Option<&'a str>);
 
@@ -35,12 +36,12 @@ fn dominant_basis(samples: &[&PingSample]) -> Option<PingBasis> {
         .map(|sample| sample.basis.clone())
 }
 
-fn last_incident(
+fn incidents(
     matches: &[&ServerMatch],
     samples: &[&PingSample],
     assessed: &HashMap<SampleId, Assessment>,
-) -> Option<ServerIncident> {
-    let measured = samples.iter().rev().find_map(|sample| {
+) -> Vec<ServerIncident> {
+    let measured = samples.iter().filter_map(|sample| {
         let assessment = assessed.get(&sample.id)?;
         Some(ServerIncident {
             session_id: sample.session_id,
@@ -54,13 +55,16 @@ fn last_incident(
             usual: assessment.usual.clone(),
             loss_pct: sample.loss_pct,
             jitter_ms: None,
+            zone: None,
+            operator: None,
         })
     });
     let live = matches.iter().filter_map(|game| game.incident.clone());
-    measured
-        .into_iter()
-        .chain(live)
-        .max_by_key(|incident| parse(&incident.measured_at))
+    measured.chain(live).collect()
+}
+
+fn started_since(started_at: &str, from: DateTime<FixedOffset>) -> bool {
+    parse(started_at).is_some_and(|at| at >= from)
 }
 
 fn ping_over(samples: &[&PingSample]) -> Option<RecentPing> {
@@ -74,7 +78,7 @@ fn ping_over(samples: &[&PingSample]) -> Option<RecentPing> {
 fn played_since(matches: &[&ServerMatch], from: DateTime<FixedOffset>) -> u32 {
     matches
         .iter()
-        .filter(|game| parse(&game.started_at).is_some_and(|at| at >= from))
+        .filter(|game| started_since(&game.started_at, from))
         .count() as u32
 }
 
@@ -122,11 +126,36 @@ fn summarize_server(
     });
 
     let match_count = played_since(matches, since);
-    let status = match &lately {
-        Some(lately) => Some(assess(lately.median_ms, usual.median_ms, lately.loss_pct).0),
-        None if played_since(matches, recent_from) > 0 => Some(Severity::Unmeasured),
-        None => None,
+    let measured_count = matches
+        .iter()
+        .filter(|game| game.measured && started_since(&game.started_at, since))
+        .count() as u32;
+    let (status, cause) = match &lately {
+        Some(lately) => {
+            let (status, cause) = assess(lately.median_ms, usual.median_ms, lately.loss_pct);
+            (Some(status), cause)
+        }
+        None if played_since(matches, recent_from) > 0 => (Some(Severity::Unmeasured), None),
+        None => (None, None),
     };
+
+    let incidents = incidents(matches, &samples, assessed);
+    let lately_hit: Vec<&ServerIncident> = incidents
+        .iter()
+        .filter(|incident| started_since(&incident.started_at, since))
+        .collect();
+    let troubled: HashSet<(i64, u32)> = lately_hit
+        .iter()
+        .map(|incident| (incident.session_id, incident.match_number))
+        .collect();
+    let worst_incident = lately_hit
+        .iter()
+        .max_by_key(|incident| (rank(incident.status), parse(&incident.measured_at)))
+        .map(|incident| (*incident).clone());
+    let last_incident = incidents
+        .iter()
+        .max_by_key(|incident| parse(&incident.measured_at))
+        .cloned();
 
     let mut ips: Vec<String> = matches.iter().map(|game| game.server.ip.clone()).collect();
     ips.sort();
@@ -139,12 +168,16 @@ fn summarize_server(
         city: latest.server.city.clone(),
         ips,
         match_count,
+        measured_count,
+        troubled_count: troubled.len() as u32,
         last_played_at: latest.started_at.clone(),
         basis,
         recent,
         usual,
         status,
-        last_incident: last_incident(matches, &samples, assessed),
+        cause,
+        last_incident,
+        worst_incident,
     })
 }
 
@@ -215,6 +248,7 @@ mod tests {
     use super::*;
     use crate::db::create_test_pool;
     use crate::models::insights::{IncidentCause, PingSource};
+    use crate::models::live_status::FaultZone;
     use crate::services::usual::fixtures::*;
     use crate::services::usual::Server;
     use chrono::TimeZone;
@@ -283,6 +317,19 @@ mod tests {
         assert_eq!(server.recent.as_ref().map(|r| r.sample_count), Some(3));
         assert_eq!(server.usual, UsualPing::default());
         assert_eq!(server.status, Some(Severity::Watch));
+        assert_eq!(server.cause, Some(IncidentCause::Latency));
+    }
+
+    #[test]
+    fn matches_that_could_not_be_measured_are_counted_apart() {
+        let server = only(vec![
+            measured(day(21, 20), lower_bound(5), 5.0),
+            played("VALORANT", riot(RIOT_PARIS, None), day(22, 20)),
+            played("VALORANT", riot(RIOT_PARIS, None), day(23, 20)),
+        ]);
+
+        assert_eq!((server.match_count, server.measured_count), (3, 1));
+        assert_eq!((server.status, server.cause), (Some(Severity::Ok), None));
     }
 
     #[test]
@@ -434,6 +481,8 @@ mod tests {
                 },
                 loss_pct: 0.0,
                 jitter_ms: None,
+                zone: None,
+                operator: None,
             }
         );
 
@@ -462,6 +511,8 @@ mod tests {
             usual: UsualPing::default(),
             loss_pct: 10.0,
             jitter_ms: Some(1.0),
+            zone: Some(FaultZone::Isp),
+            operator: Some("SFR".to_string()),
         };
         lossy.incident = Some(live(day(15, 21)));
         matches.extend([spike.clone(), lossy]);
@@ -475,6 +526,44 @@ mod tests {
         matches.push(spike);
         let incident = only(matches).last_incident.unwrap();
         assert_eq!(incident.cause, IncidentCause::Latency);
+    }
+
+    #[test]
+    fn the_worst_incident_and_the_matches_hit_only_cover_the_window() {
+        let live = |at: DateTime<FixedOffset>, status: Severity, number: u32| {
+            let mut game = measured(at, lower_bound(5), 5.0);
+            game.incident = Some(ServerIncident {
+                session_id: 9,
+                match_number: number,
+                started_at: at.to_rfc3339(),
+                measured_at: at.to_rfc3339(),
+                status,
+                cause: IncidentCause::Loss,
+                basis: lower_bound(5),
+                ping_ms: Some(5.0),
+                usual: UsualPing::default(),
+                loss_pct: 10.0,
+                jitter_ms: None,
+                zone: Some(FaultZone::Isp),
+                operator: Some("SFR".to_string()),
+            });
+            game
+        };
+        let mut matches = history(6, lower_bound(5), 5.0);
+        matches.extend([
+            live(day(12, 20), Severity::Critical, 1),
+            live(day(22, 20), Severity::Degraded, 2),
+            live(day(23, 20), Severity::Degraded, 3),
+            live(day(24, 20), Severity::Watch, 4),
+            measured(day(25, 20), lower_bound(5), 5.0),
+        ]);
+
+        let server = over(matches, day(20, 0));
+        assert_eq!(server.match_count, 4);
+        assert_eq!(server.troubled_count, 3);
+        let worst = server.worst_incident.unwrap();
+        assert_eq!((worst.status, worst.match_number), (Severity::Degraded, 3));
+        assert_eq!(server.last_incident.unwrap().match_number, 4);
     }
 
     #[test]

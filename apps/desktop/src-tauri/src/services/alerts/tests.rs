@@ -1,6 +1,8 @@
 use super::*;
 use crate::models::insights::{PingBasis, PingSource, UsualPing};
-use crate::models::live_status::{FaultZone, LiveFault, LiveReading};
+use crate::models::insights::IncidentCause;
+use crate::models::live_status::{FaultZone, LiveFault, LivePoint, LiveReading};
+use crate::models::session::MatchTrouble;
 use crate::models::settings::AlertSettings;
 use crate::services::live_probe::stats::stamp;
 use crate::services::live_status::machine::waiting;
@@ -272,13 +274,6 @@ fn an_alert_without_a_measure_to_quote_waits() {
     let mut status = critical_since(0);
     status.primary = None;
     assert!(!alerts.observe(&status, &on(), at(60)));
-
-    let mut status = critical_since(0);
-    if let Some(primary) = status.primary.as_mut() {
-        primary.loss_pct = None;
-        primary.loss_floor_pct = None;
-    }
-    assert!(!alerts.observe(&status, &on(), at(60)));
     assert_eq!(count(&recorder), 0);
 
     assert!(alerts.observe(&critical_since(0), &on(), at(61)));
@@ -321,82 +316,83 @@ fn the_toast_is_a_plain_title_and_body() {
     alerts.observe(&critical_since(0), &on(), at(40));
 
     let sent = recorder.sent.lock().unwrap();
-    let Alert { title, body } = sent[0].clone();
-    assert_eq!(title, "Connexion critique depuis 40\u{a0}s");
     assert_eq!(
-        body,
-        "Perte 6\u{a0}% jusqu’au serveur. Ça commence chez votre FAI (SFR)."
+        sent[0],
+        Alert {
+            title: "Connexion très instable depuis 40\u{a0}s".to_string(),
+            body: "Le problème est chez SFR. Votre box n’est pas en cause.".to_string(),
+            page: "/live".to_string(),
+        }
     );
 }
 
-#[test]
-fn the_text_follows_the_saved_language() {
-    let (alerts, recorder) = service();
-    let mut settings = on();
-    settings.locale = Some("en".to_string());
-    alerts.observe(&critical_since(0), &settings, at(45));
-
-    let sent = recorder.sent.lock().unwrap();
-    assert_eq!(sent[0].title, "Critical connection for 45\u{a0}s");
-    assert_eq!(
-        sent[0].body,
-        "Loss 6% to the server. It starts at your ISP (SFR)."
-    );
-}
-
-#[test]
-fn a_ping_measured_at_a_hop_is_quoted_as_a_lower_bound() {
-    let (alerts, recorder) = service();
-    let mut status = critical_since(0);
-    status.cause = Some(IncidentCause::Latency);
-    status.primary = Some(LiveReading {
-        cause: Some(IncidentCause::Latency),
-        median_ms: Some(120.0),
-        ..reading(LivePoint::Floor, false)
-    });
-    status.fault = None;
-
-    alerts.observe(&status, &on(), at(35));
-
-    let sent = recorder.sent.lock().unwrap();
-    assert_eq!(
-        sent[0].body,
-        "Latence ≥ 120\u{a0}ms jusqu’au saut 5 (SFR) (habituel 40\u{a0}ms)."
-    );
-}
-
-#[test]
-fn a_game_measure_is_labelled() {
-    let (alerts, recorder) = service();
-    let mut status = critical_since(0);
-    status.cause = Some(IncidentCause::Latency);
-    status.primary = Some(LiveReading {
-        cause: Some(IncidentCause::Latency),
-        ..reading(LivePoint::Game, true)
-    });
-    status.fault = None;
-
-    alerts.observe(&status, &on(), at(35));
-
-    let sent = recorder.sent.lock().unwrap();
-    assert_eq!(
-        sent[0].body,
-        "Latence 140\u{a0}ms (mesure du jeu) (habituel 40\u{a0}ms)."
-    );
-}
-
-#[test]
-fn a_loss_known_only_by_its_floor_is_quoted_as_a_lower_bound() {
-    let (alerts, recorder) = service();
-    let mut status = critical_since(0);
-    if let Some(primary) = status.primary.as_mut() {
-        primary.loss_pct = None;
-        primary.loss_floor_pct = Some(5.0);
+fn outcome(measured: u32, affected: u32) -> SessionOutcome {
+    SessionOutcome {
+        measured,
+        pending: 0,
+        status: if affected > 0 {
+            Severity::Critical
+        } else {
+            Severity::Ok
+        },
+        trouble: (affected > 0).then(|| MatchTrouble {
+            affected,
+            single_place: true,
+            cause: Some(IncidentCause::Loss),
+            zone: Some(FaultZone::Isp),
+            operator: Some("Societe Francaise Du Radiotelephone - SFR SA".to_string()),
+        }),
     }
-    status.fault = None;
+}
 
-    alerts.observe(&status, &on(), at(35));
+fn recap(mode: RecapMode) -> AppSettings {
+    let mut settings = on();
+    settings.alerts.session_recap = mode;
+    settings
+}
 
-    let sent = recorder.sent.lock().unwrap();
-    assert_eq!(sent[0].body, "Perte ≥ 5\u{a0}% jusqu’au serveur.");
+#[test]
+fn a_finished_session_is_summed_up_and_leads_to_its_page() {
+    let (alerts, recorder) = service();
+
+    assert!(alerts.session_ended(12, "VALORANT", outcome(5, 4), &on()));
+
+    assert_eq!(
+        recorder.sent.lock().unwrap()[0],
+        Alert {
+            title: "VALORANT\u{a0}: problème chez SFR pendant 4 parties sur 5".to_string(),
+            body: "Votre box n’est pas en cause. Le détail est dans GameRoute.".to_string(),
+            page: "/sessions/12".to_string(),
+        }
+    );
+}
+
+#[test]
+fn the_session_summary_follows_its_own_setting() {
+    let (alerts, _) = service();
+    let sent = |mode, affected| {
+        alerts.session_ended(1, "VALORANT", outcome(3, affected), &recap(mode))
+    };
+
+    assert!(sent(RecapMode::Always, 0));
+    assert!(sent(RecapMode::Changed, 1));
+    assert!(!sent(RecapMode::Changed, 0));
+    assert!(!sent(RecapMode::Never, 1));
+}
+
+#[test]
+fn do_not_disturb_only_covers_the_match_itself() {
+    let (alerts, _) = service();
+    let mut settings = on();
+    settings.alerts.do_not_disturb = true;
+
+    assert!(alerts.session_ended(1, "VALORANT", outcome(3, 0), &settings));
+}
+
+#[test]
+fn a_session_without_a_measured_match_stays_silent() {
+    let (alerts, recorder) = service();
+
+    assert!(!alerts.session_ended(1, "VALORANT", outcome(0, 0), &on()));
+    assert_eq!(count(&recorder), 0);
 }

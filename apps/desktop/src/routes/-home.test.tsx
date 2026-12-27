@@ -26,6 +26,7 @@ import {
   getSessionList,
   getSessionMatches,
 } from '@/lib/tauri'
+import { useSettingsStore } from '@/stores/settings-store'
 import { sessionMatches } from '@/test/session-fixtures'
 import { Route as HomeRoute } from './index'
 
@@ -58,6 +59,7 @@ const routeTree = rootRoute.addChildren([
   stub('/sessions'),
   stub('/sessions/$id'),
   stub('/sessions/$id/matches/$n'),
+  stub('/reports'),
 ])
 
 function basis(atDestination: boolean): PingBasis {
@@ -83,6 +85,8 @@ function incident(overrides: Partial<ServerIncident> = {}): ServerIncident {
     usual: { medianMs: 17.2, sampleCount: 20 },
     lossPct: 0,
     jitterMs: null,
+    zone: null,
+    operator: null,
     ...overrides,
   }
 }
@@ -95,12 +99,16 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     city: 'Paris',
     ips: ['162.249.72.5'],
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     lastPlayedAt: at(9, 6, 21, 7),
     basis: basis(false),
     recent: { medianMs: 38.2, lossPct: 0, sampleCount: 4 },
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'watch',
     lastIncident: incident(),
+    cause: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }
@@ -163,10 +171,12 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     uniqueIpCount: 12,
     tracerouteCount: 4,
     matchCount: 4,
+    measuredCount: overrides.matchCount ?? 4,
     medianPingMs: 38.2,
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }
@@ -215,6 +225,7 @@ const row = (name: RegExp) => screen.getByRole('row', { name })
 const cells = (name: RegExp) => within(row(name)).getAllByRole('cell')
 
 beforeEach(() => {
+  useSettingsStore.setState({ advancedMode: true })
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   vi.mocked(getServerSummary).mockResolvedValue(summary(servers))
   vi.mocked(getSessionList).mockResolvedValue(
@@ -260,7 +271,7 @@ describe('Home', () => {
     expect(silent[2].textContent).toBe(`≥${NB}38${NB}ms`)
     expect(silent[3].textContent).toBe(`≥${NB}17${NB}ms`)
     expect(silent[4].textContent).toBe('0%')
-    expect(within(silent[5]).getByText('Watch')).toBeInTheDocument()
+    expect(within(silent[5]).getByText('Slightly unstable')).toBeInTheDocument()
 
     const answering = cells(/League of Legends.*Riot Games/)
     expect(answering[2].textContent).toBe(`31${NB}ms`)
@@ -294,7 +305,7 @@ describe('Home', () => {
     const link = await screen.findByRole('link', { name: 'Oct 3, match 3' })
     expect(link).toHaveAttribute('href', '/sessions/12/matches/3')
     const cell = link.closest('[data-slot=server-incident]')!
-    expect(within(cell as HTMLElement).getByText('Watch')).toBeInTheDocument()
+    expect(within(cell as HTMLElement).getByText('Slightly unstable')).toBeInTheDocument()
     expect(cell).toHaveTextContent(
       'Ping ≥ 42 ms against ≥ 17 ms usually, from the trace on Oct 4 at 09:15'
     )
@@ -414,5 +425,152 @@ describe('Home', () => {
       expect(screen.queryByText(/ended at/)).not.toBeInTheDocument()
       expect(getSessionMatches).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('Home in plain words', () => {
+  const hit = incident({
+    sessionId: 14,
+    matchNumber: 4,
+    startedAt: at(9, 7, 21, 0),
+    status: 'critical',
+    cause: 'loss',
+    zone: 'isp',
+    operator: 'SFR SA',
+  })
+  const answer = () => document.querySelector('[data-slot=answer]') as HTMLElement
+  const show = async (items: ServerSummaryItem[]) => {
+    useSettingsStore.setState({ advancedMode: false })
+    vi.mocked(getServerSummary).mockResolvedValue(summary(items))
+    const router = renderHome()
+    await waitFor(() => expect(answer()).not.toBeNull())
+    return router
+  }
+  const good = (overrides: Partial<ServerSummaryItem> = {}) =>
+    server({
+      status: 'ok',
+      recent: { medianMs: 18, lossPct: 0, sampleCount: 4 },
+      lastIncident: null,
+      ...overrides,
+    })
+
+  it('counts the matches of a good week and lists the games played', async () => {
+    await show([good(), good({ gameName: 'League of Legends', matchCount: 3 }), servers[3]])
+
+    expect(answer()).toHaveAttribute('data-status', 'ok')
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Good connection on your 7 matches this week'
+    )
+    expect(answer()).toHaveTextContent('No problem measured, and a ping as usual.')
+    const games = screen.getByRole('region', { name: 'Your games this week' })
+    expect(within(games).getByRole('row', { name: /VALORANT/ })).toHaveTextContent(
+      'VALORANTGood connection4 matchesAs usualNone'
+    )
+    expect(within(games).queryByText('Counter-Strike 2')).toBeNull()
+    expect(document.querySelector('[data-slot=verdict]')).toBeNull()
+  })
+
+  it('never counts a match that could not be measured as a good one', async () => {
+    await show([good({ matchCount: 5, measuredCount: 1 })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Good connection during the match measured this week'
+    )
+    expect(answer()).toHaveTextContent('4 matches could not be measured.')
+    const games = screen.getByRole('region', { name: 'Your games this week' })
+    expect(within(games).getByRole('row', { name: /VALORANT/ })).toHaveTextContent(
+      '5 matches, 4 not measured'
+    )
+  })
+
+  it('calls a high ping a high ping before it knows what is usual', async () => {
+    const usual = { medianMs: null, sampleCount: 2 }
+    const recent = { medianMs: 72, lossPct: 0, sampleCount: 3 }
+    await show([server({ usual, recent, cause: 'latency' })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'VALORANT: high ping this week'
+    )
+    const games = screen.getByRole('region', { name: 'Your games this week' })
+    expect(within(games).getByRole('row', { name: /VALORANT/ })).toHaveTextContent(
+      'Ping a bit high'
+    )
+  })
+
+  it('names the loss when the data gets lost', async () => {
+    const recent = { medianMs: 18, lossPct: 3.4, sampleCount: 3 }
+    await show([server({ recent, status: 'degraded', cause: 'loss' })])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'VALORANT: unstable connection this week'
+    )
+    expect(answer()).toHaveTextContent('Some of the data gets lost there (3.4%).')
+  })
+
+  it('leads with the worst match even when the medians look fine', async () => {
+    const user = userEvent.setup()
+    const router = await show([
+      good({ matchCount: 5, troubledCount: 4, worstIncident: hit, lastIncident: hit }),
+      good({ gameName: 'League of Legends' }),
+    ])
+
+    expect(answer()).toHaveAttribute('data-status', 'critical')
+    expect(within(answer()).getByRole('heading', { level: 2 }).textContent).toMatch(
+      /^Very unstable connection .+, at SFR$/
+    )
+    expect(answer()).toHaveTextContent('4 VALORANT matches out of 5 were affected this week.')
+    expect(answer()).toHaveTextContent('Your router is not the cause.')
+    expect(screen.getByRole('row', { name: /VALORANT.*Very unstable/ })).toHaveTextContent(
+      '4 matches out of 5'
+    )
+    expect(screen.getByRole('link', { name: 'Oct 7, at SFR' })).toHaveAttribute(
+      'href',
+      '/sessions/14/matches/4'
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Prepare a report for SFR' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/reports'))
+    expect(router.state.location.search).toEqual({ session: 14 })
+  })
+
+  it('opens the match behind the headline', async () => {
+    const user = userEvent.setup()
+    const router = await show([good({ troubledCount: 1, worstIncident: hit })])
+
+    await user.click(screen.getByRole('button', { name: 'Open the match' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/14/matches/4'))
+  })
+
+  it('keeps minor moments out of the headline but mentions them', async () => {
+    await show([good({ troubledCount: 1, worstIncident: incident() })])
+
+    expect(answer()).toHaveAttribute('data-status', 'ok')
+    expect(answer()).toHaveTextContent('1 match was slightly unstable, nothing serious.')
+  })
+
+  it('says a ping is higher than usual with both values', async () => {
+    await show([server({})])
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'VALORANT: higher ping than usual this week'
+    )
+    expect(answer()).toHaveTextContent(/Your ping there is about 38\sms, instead of 17\sms\./)
+  })
+
+  it('never calls an unmeasured week good', async () => {
+    await show([servers[2]])
+
+    expect(answer()).toHaveAttribute('data-status', 'unmeasured')
+    expect(answer()).toHaveTextContent('GameRoute cannot tell whether the connection was good.')
+  })
+
+  it('says so when nothing was played this week', async () => {
+    useSettingsStore.setState({ advancedMode: false })
+    vi.mocked(getServerSummary).mockResolvedValue(summary([servers[3]]))
+    renderHome()
+
+    expect(await screen.findByText('No match in the last 7 days')).toBeInTheDocument()
+    expect(answer()).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your games this week' })).toBeNull()
   })
 })

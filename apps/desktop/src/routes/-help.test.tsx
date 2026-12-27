@@ -72,10 +72,10 @@ describe('Help', () => {
     expect(usual).toHaveTextContent('at least 5')
     expect(usual).toHaveTextContent('A “≥” value is never mixed with a real round trip.')
 
-    const quality = screen.getByText('Quality (Good, Watch, Degraded, Critical)')
+    const quality = screen.getByText('Quality (Good, Slightly unstable, Unstable, Very unstable)')
       .nextElementSibling!
-    expect(quality.textContent).toContain(`“Watch” at +20${NB}ms above it`)
-    expect(quality.textContent).toContain(`“Critical” at +100${NB}ms`)
+    expect(quality.textContent).toContain(`“Slightly unstable” at +20${NB}ms above it`)
+    expect(quality.textContent).toContain(`“Very unstable” at +100${NB}ms`)
     expect(quality).toHaveTextContent('Without one, fixed thresholds apply to the ping.')
     expect(quality).toHaveTextContent('under “Why this status”')
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RouterProvider,
@@ -10,7 +10,7 @@ import {
 
 import { useSettingsStore } from '@/stores/settings-store'
 import { useAutoStartMonitoring } from '@/hooks/use-auto-start-monitoring'
-import { showMiniWindow } from '@/lib/tauri'
+import { onNotificationOpened, showMiniWindow } from '@/lib/tauri'
 import { Route as RootRoute } from './__root'
 
 vi.mock('@/hooks/use-auto-start-monitoring', () => ({ useAutoStartMonitoring: vi.fn() }))
@@ -29,6 +29,7 @@ vi.mock('@/lib/updater', () => ({ checkForAppUpdatesOnStartup: vi.fn() }))
 vi.mock('@/lib/tauri', () => ({
   restartCaptureService: vi.fn(),
   showMiniWindow: vi.fn(),
+  onNotificationOpened: vi.fn(async () => () => {}),
 }))
 
 function renderApp(initialPath: string) {
@@ -42,8 +43,13 @@ function renderApp(initialPath: string) {
     path: '/welcome',
     component: () => <p>Welcome screen</p>,
   })
+  const sessionRoute = createRoute({
+    getParentRoute: () => RootRoute,
+    path: '/sessions/$id',
+    component: () => <p>Session screen</p>,
+  })
   const router = createRouter({
-    routeTree: RootRoute.addChildren([homeRoute, welcomeRoute]),
+    routeTree: RootRoute.addChildren([homeRoute, welcomeRoute, sessionRoute]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   })
   render(
@@ -110,5 +116,18 @@ describe('First launch', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
     expect(await screen.findByText('Home screen')).toBeInTheDocument()
+  })
+})
+
+describe('Notification click', () => {
+  it('opens the page the notification is about', async () => {
+    useSettingsStore.setState({ onboardingCompleted: true })
+    const router = renderApp('/')
+    await screen.findByText('Home screen')
+
+    act(() => vi.mocked(onNotificationOpened).mock.calls[0][0]('/sessions/12'))
+
+    expect(await screen.findByText('Session screen')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/sessions/12')
   })
 })

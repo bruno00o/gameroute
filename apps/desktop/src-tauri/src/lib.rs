@@ -35,6 +35,7 @@ use commands::network::{
     get_ignored_connection_count, get_network_map_data, get_network_overview_stats,
     get_recurring_problem_hops, get_severity_thresholds, trace_address,
 };
+use commands::felt_lags::{add_felt_lag, remove_felt_lag};
 use commands::reports::{delete_shared_report, list_shared_reports, share_report};
 use commands::service::{check_capture_service_status, open_log_dir, restart_capture_service};
 use commands::sessions::{
@@ -287,6 +288,8 @@ pub fn run() {
             get_session_detail,
             get_session_matches,
             get_match_recap,
+            add_felt_lag,
+            remove_felt_lag,
             get_previous_session_id,
             delete_session,
             retry_traceroutes,

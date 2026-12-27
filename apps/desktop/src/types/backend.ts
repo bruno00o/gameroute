@@ -47,12 +47,22 @@ export type Session = {
   endedAt: string | null
 }
 
+export type MatchTrouble = {
+  affected: number
+  singlePlace: boolean
+  cause: IncidentCause | null
+  zone: FaultZone | null
+  operator: string | null
+}
+
 export type MatchSummary = {
   matchCount: number
+  measuredCount: number
   medianPingMs: number | null
   medianPingAtLeast: boolean
   medianPingByGame: boolean
   status: Severity | null
+  trouble: MatchTrouble | null
 }
 
 export type SessionListItem = MatchSummary & {
@@ -373,6 +383,7 @@ export type AlertSettings = {
   criticalAlert: boolean
   doNotDisturb: boolean
   recap: RecapMode
+  sessionRecap: RecapMode
 }
 
 export type AppSettings = {
@@ -756,6 +767,8 @@ export type ServerIncident = {
   usual: UsualPing
   lossPct: number
   jitterMs: number | null
+  zone: FaultZone | null
+  operator: string | null
 }
 
 export type ServerSummaryItem = {
@@ -765,12 +778,16 @@ export type ServerSummaryItem = {
   city: string | null
   ips: string[]
   matchCount: number
+  measuredCount: number
   lastPlayedAt: string
   basis: PingBasis | null
   recent: RecentPing | null
   usual: UsualPing
   status: Severity | null
+  cause: IncidentCause | null
   lastIncident: ServerIncident | null
+  troubledCount: number
+  worstIncident: ServerIncident | null
 }
 
 export type ServerSummary = {
@@ -921,6 +938,28 @@ export type MatchRecap = {
   points: RecapPoint[]
   cells: TimelineCell[]
   incidents: MatchIncident[]
+  feltLags: FeltLagReview[]
+}
+
+export type FeltLag = {
+  id: number
+  sessionId: number
+  feltAt: string
+  precise: boolean
+}
+
+export type LagFinding = {
+  trace: 'loss' | 'spike' | 'clear' | 'unmeasured'
+  at: string | null
+}
+
+export type FeltLagReview = {
+  id: number
+  feltAt: string
+  game: LagFinding
+  home: LagFinding
+  network: LagFinding
+  incident: MatchIncident | null
 }
 
 // ===== Shared reports =====

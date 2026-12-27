@@ -102,7 +102,7 @@ describe('cellDescription', () => {
 
     expect(text).toContain('Friday 21:00 to 24:00, 6 matches')
     expect(text).toContain(`≥${NB}8.0${NB}ms against ≥${NB}5.0${NB}ms usual, gap ≥${NB}+3.0${NB}ms`)
-    expect(text).not.toContain('Watch')
+    expect(text).not.toContain('Slightly unstable')
   })
 
   it('does not flag a ping measured by the game and says so', () => {
@@ -125,7 +125,7 @@ describe('cellDescription', () => {
       cell({ weekday: 6, hour: 15, overUsualMs: 39.7, medianMs: 44, usualMs: 4.3, status: 'watch' })
     )
 
-    expect(text).toContain('Watch')
+    expect(text).toContain('Slightly unstable')
     expect(cellDescription(6, 15, 3, cell({ lossPct: 2.5, status: 'degraded' }))).toContain('2.5%')
   })
 

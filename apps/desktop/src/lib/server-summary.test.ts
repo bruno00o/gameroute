@@ -28,6 +28,8 @@ function incident(overrides: Partial<ServerIncident> = {}): ServerIncident {
     usual: { medianMs: 17.2, sampleCount: 20 },
     lossPct: 0,
     jitterMs: null,
+    zone: null,
+    operator: null,
     ...overrides,
   }
 }
@@ -48,6 +50,7 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     city: 'Paris',
     ips: ['162.249.72.5'],
     matchCount: 2,
+    measuredCount: overrides.matchCount ?? 2,
     lastPlayedAt: local(6, 21, 7),
     basis: {
       source: 'trace',
@@ -60,6 +63,9 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     usual: { medianMs: 17.6, sampleCount: 20 },
     status: 'ok',
     lastIncident: null,
+    cause: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }
@@ -133,7 +139,7 @@ describe('homeVerdict', () => {
     expect(verdict.title).toBe('League of Legends: 4% loss yesterday evening')
     expect(verdict.sentences).toEqual([
       `Median this week: 21${NB}ms up to hop 9 (Riot Games), 18${NB}ms usually, 3% loss.`,
-      'Also worth watching: VALORANT.',
+      'Also slightly unstable: VALORANT.',
     ])
   })
 
@@ -148,7 +154,7 @@ describe('homeVerdict', () => {
       }),
     ])!
 
-    expect(verdict.title).toBe('VALORANT: degraded connection this week')
+    expect(verdict.title).toBe('VALORANT: unstable connection this week')
     expect(verdict.sentences).toEqual([`Median this week: 52${NB}ms measured by the game.`])
   })
 

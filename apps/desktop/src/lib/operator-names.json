@@ -1,0 +1,149 @@
+{
+  "names": [
+    [
+      "radiotelephone|\\bSFR\\b|numericable|completel",
+      "SFR"
+    ],
+    [
+      "\\borange\\b|france telecom",
+      "Orange"
+    ],
+    [
+      "^(free( pro| mobile)?( sas)?|proxad.*)$",
+      "Free"
+    ],
+    [
+      "bouygues",
+      "Bouygues"
+    ],
+    [
+      "\\bRETN\\b",
+      "RETN"
+    ],
+    [
+      "arelion",
+      "Arelion"
+    ],
+    [
+      "\\btelia\\b",
+      "Telia"
+    ],
+    [
+      "cogent",
+      "Cogent"
+    ],
+    [
+      "zayo",
+      "Zayo"
+    ],
+    [
+      "level ?3|lumen|centurylink",
+      "Lumen"
+    ],
+    [
+      "hurricane electric",
+      "Hurricane Electric"
+    ],
+    [
+      "\\bGTT\\b",
+      "GTT"
+    ],
+    [
+      "\\bNTT\\b",
+      "NTT"
+    ],
+    [
+      "tata communications",
+      "Tata"
+    ],
+    [
+      "microsoft",
+      "Microsoft"
+    ],
+    [
+      "amazon|\\bAWS\\b",
+      "Amazon"
+    ],
+    [
+      "cloudflare",
+      "Cloudflare"
+    ],
+    [
+      "google",
+      "Google"
+    ],
+    [
+      "akamai",
+      "Akamai"
+    ],
+    [
+      "fastly",
+      "Fastly"
+    ],
+    [
+      "riot games",
+      "Riot Games"
+    ],
+    [
+      "valve",
+      "Valve"
+    ],
+    [
+      "blizzard",
+      "Blizzard"
+    ],
+    [
+      "electronic arts",
+      "Electronic Arts"
+    ],
+    [
+      "epic games",
+      "Epic Games"
+    ],
+    [
+      "ubisoft",
+      "Ubisoft"
+    ],
+    [
+      "\\bOVH",
+      "OVHcloud"
+    ],
+    [
+      "i3d\\.net",
+      "i3D.net"
+    ],
+    [
+      "g-?core",
+      "Gcore"
+    ],
+    [
+      "telef[oó]nica",
+      "Telefónica"
+    ],
+    [
+      "vodafone",
+      "Vodafone"
+    ],
+    [
+      "deutsche telekom",
+      "Deutsche Telekom"
+    ],
+    [
+      "proximus",
+      "Proximus"
+    ],
+    [
+      "british telecommunications",
+      "BT"
+    ],
+    [
+      "virgin media",
+      "Virgin Media"
+    ],
+    [
+      "comcast",
+      "Comcast"
+    ]
+  ],
+  "legalSuffix": "[\\s,]+(inc|incorporated|llc|l\\.l\\.c|ltd|limited|corp|corporation|co|company|gmbh|ag|s\\.?a|s\\.?a\\.?s|s\\.?a\\.?u|sarl|s\\.?p\\.?a|b\\.?v|n\\.?v|a/s|ab|oy|plc|pty|srl|s\\.?l|kg)\\.?$"
+}

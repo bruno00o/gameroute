@@ -9,7 +9,7 @@ import { matchStartingAt } from '@/lib/recap'
 
 const TOAST_MS = 30_000
 
-type Match = { sessionId: number; matchStartedAt: string }
+type Match = { sessionId: number; matchStartedAt: string; measured: boolean }
 
 export function useMatchEndToast() {
   const navigate = useNavigate()
@@ -46,7 +46,7 @@ export function useMatchEndToast() {
         const now = Date.now()
         const summary = summarizeMatch(incidents, match.matchStartedAt, now)
         if (!shouldAnnounce(settings.alerts.recap, summary)) return
-        const { title, description } = matchEndMessage(summary, match.matchStartedAt, now)
+        const { title, description } = matchEndMessage(summary)
         toast.info(title, {
           description,
           duration: TOAST_MS,
@@ -62,18 +62,19 @@ export function useMatchEndToast() {
 
     const unlisten = onLiveStatus(status => {
       const next = status?.matchStartedAt
-        ? { sessionId: status.sessionId, matchStartedAt: status.matchStartedAt }
+        ? {
+            sessionId: status.sessionId,
+            matchStartedAt: status.matchStartedAt,
+            measured: status.state === 'live' && status.status !== 'unmeasured',
+          }
         : null
       const previous = current
-      current = next
-      if (
-        previous &&
-        (!next ||
-          next.sessionId !== previous.sessionId ||
-          next.matchStartedAt !== previous.matchStartedAt)
-      ) {
-        void announce(previous)
-      }
+      const same =
+        previous != null &&
+        next?.sessionId === previous.sessionId &&
+        next.matchStartedAt === previous.matchStartedAt
+      current = same ? { ...next!, measured: next!.measured || previous.measured } : next
+      if (previous?.measured && !same) void announce(previous)
     })
 
     return () => {

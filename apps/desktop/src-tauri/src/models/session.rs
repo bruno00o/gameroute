@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::config::{TRACERT_PROBES_PER_HOP, TRACE_SERVICE_PROBES_PER_HOP};
 
 use super::hop::ProbedHop;
-use super::insights::UsualPing;
+use super::insights::{IncidentCause, UsualPing};
 use super::live_probe::{AccessMeasure, RegionEstimate};
 use super::ip_period::{IpPeriod, IpPeriodSummary};
-use super::live_status::MatchIncident;
+use super::live_status::{FaultZone, MatchIncident};
 use super::severity::Severity;
 use super::traceroute_record::TracerouteWithHops;
 
@@ -23,10 +23,22 @@ pub struct Session {
 #[serde(rename_all = "camelCase")]
 pub struct MatchSummary {
     pub match_count: u32,
+    pub measured_count: u32,
     pub median_ping_ms: Option<f64>,
     pub median_ping_at_least: bool,
     pub median_ping_by_game: bool,
     pub status: Option<Severity>,
+    pub trouble: Option<MatchTrouble>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchTrouble {
+    pub affected: u32,
+    pub single_place: bool,
+    pub cause: Option<IncidentCause>,
+    pub zone: Option<FaultZone>,
+    pub operator: Option<String>,
 }
 
 impl MatchSummary {
@@ -329,10 +341,12 @@ mod tests {
             traceroute_count: 3,
             matches: MatchSummary {
                 match_count: 4,
+                measured_count: 3,
                 median_ping_ms: Some(17.6),
                 median_ping_at_least: true,
                 median_ping_by_game: false,
                 status: Some(Severity::Watch),
+                trouble: None,
             },
         };
 
@@ -341,6 +355,7 @@ mod tests {
         assert_eq!(json["tracerouteCount"], 3);
         assert_eq!(json["endEstimated"], false);
         assert_eq!(json["matchCount"], 4);
+        assert_eq!(json["measuredCount"], 3);
         assert_eq!(json["medianPingMs"], 17.6);
         assert_eq!(json["medianPingAtLeast"], true);
         assert_eq!(json["medianPingByGame"], false);
@@ -354,6 +369,7 @@ mod tests {
         assert_eq!(json["matchCount"], 0);
         assert!(json["medianPingMs"].is_null());
         assert!(json["status"].is_null());
+        assert!(json["trouble"].is_null());
     }
 
     #[test]

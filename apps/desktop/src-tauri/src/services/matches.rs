@@ -8,15 +8,16 @@ use crate::db::{get_live_probe_repository, get_match_incident_repository, DbErro
 use crate::models::flow_kind::FlowKind;
 use crate::models::game_ping::GamePingSample;
 use crate::models::hop::ProbedHop;
-use crate::models::insights::PingSource;
+use crate::models::insights::{IncidentCause, PingSource};
 use crate::models::ip_period::{FlowPeriod, IpPeriod};
-use crate::models::live_status::MatchIncident;
+use crate::models::live_status::{FaultZone, MatchIncident};
 use crate::models::session::{
-    FlowOperator, GameMeasure, MatchSummary, MeasuredFlow, RegionPing, RegionPings, SessionMatch,
-    TraceMeasure,
+    FlowOperator, GameMeasure, MatchSummary, MatchTrouble, MeasuredFlow, RegionPing, RegionPings,
+    SessionMatch, TraceMeasure,
 };
 use crate::models::severity::Severity;
 use crate::models::traceroute_record::TracerouteWithHops;
+use crate::services::operators::short_operator_name;
 use crate::services::severity::{measured_hop, rank, route_status};
 use crate::services::trace_targets::is_traceable_game_server;
 use crate::services::traceroute::persistent_loss_onset;
@@ -123,6 +124,31 @@ pub async fn matched_sessions(
         .collect())
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionOutcome {
+    pub measured: u32,
+    pub pending: u32,
+    pub status: Severity,
+    pub trouble: Option<MatchTrouble>,
+}
+
+pub fn outcome(matches: &[SessionMatch]) -> Option<SessionOutcome> {
+    let status = matches
+        .iter()
+        .map(|game| game.flow.status)
+        .max_by_key(|status| rank(*status))?;
+    let pending = matches
+        .iter()
+        .filter(|game| game.flow.status == Severity::Unmeasured)
+        .count();
+    Some(SessionOutcome {
+        measured: (matches.len() - pending) as u32,
+        pending: pending as u32,
+        status,
+        trouble: trouble(matches),
+    })
+}
+
 pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
     let measured: Vec<&MeasuredFlow> = matches
         .iter()
@@ -133,6 +159,10 @@ pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
 
     MatchSummary {
         match_count: matches.len() as u32,
+        measured_count: matches
+            .iter()
+            .filter(|game| game.flow.status != Severity::Unmeasured)
+            .count() as u32,
         median_ping_ms: median(pings),
         median_ping_at_least: measured.iter().any(|flow| flow.ping_at_least()),
         median_ping_by_game: !measured.is_empty()
@@ -141,7 +171,52 @@ pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
             .iter()
             .map(|game| game.flow.status)
             .max_by_key(|status| rank(*status)),
+        trouble: trouble(matches),
     }
+}
+
+fn rating_incident(flow: &MeasuredFlow) -> Option<&MatchIncident> {
+    worst_incident(&flow.incidents).filter(|incident| incident.status == flow.status)
+}
+
+fn measured_cause(flow: &MeasuredFlow) -> Option<IncidentCause> {
+    let usual = match (&flow.game, &flow.trace) {
+        (Some(game), _) => game.usual.as_ref(),
+        (None, trace) => trace.as_ref()?.usual.as_ref(),
+    };
+    assess(
+        flow.ping_ms()?,
+        usual.and_then(|usual| usual.median_ms),
+        flow.rated_loss_pct(),
+    )
+    .1
+}
+
+fn trouble_place(flow: &MeasuredFlow) -> Option<(FaultZone, Option<String>)> {
+    let incident = rating_incident(flow)?;
+    let zone = incident.zone.filter(|zone| *zone != FaultZone::Unlocated)?;
+    Some((zone, incident.operator.as_deref().and_then(short_operator_name)))
+}
+
+fn trouble(matches: &[SessionMatch]) -> Option<MatchTrouble> {
+    let troubled: Vec<&MeasuredFlow> = matches
+        .iter()
+        .map(|game| &game.flow)
+        .filter(|flow| rank(flow.status) > rank(Severity::Ok))
+        .collect();
+    let worst = troubled.iter().rev().max_by_key(|flow| rank(flow.status))?;
+    let incident = rating_incident(worst);
+    let place = trouble_place(worst);
+    Some(MatchTrouble {
+        affected: troubled.len() as u32,
+        single_place: troubled.iter().all(|flow| trouble_place(flow) == place),
+        cause: match incident {
+            Some(incident) => incident.cause,
+            None => measured_cause(worst),
+        },
+        zone: incident.and_then(|incident| incident.zone),
+        operator: incident.and_then(|incident| incident.operator.clone()),
+    })
 }
 
 pub fn worst_incident(incidents: &[MatchIncident]) -> Option<&MatchIncident> {
@@ -1022,10 +1097,18 @@ mod tests {
             summary,
             MatchSummary {
                 match_count: 3,
+                measured_count: 2,
                 median_ping_ms: Some(17.8),
                 median_ping_at_least: true,
                 median_ping_by_game: false,
                 status: Some(Severity::Critical),
+                trouble: Some(MatchTrouble {
+                    affected: 1,
+                    single_place: true,
+                    cause: Some(IncidentCause::Loss),
+                    zone: None,
+                    operator: None,
+                }),
             }
         );
         assert!(summary.needs_review());
@@ -1064,11 +1147,59 @@ mod tests {
 
         let summary = summarize(&session.matches().await);
 
-        assert_eq!(summary.match_count, 1);
+        assert_eq!((summary.match_count, summary.measured_count), (1, 0));
         assert_eq!(summary.median_ping_ms, None);
         assert!(!summary.median_ping_at_least);
         assert_eq!(summary.status, Some(Severity::Unmeasured));
         assert_eq!(summarize(&[]), MatchSummary::default());
+    }
+
+    fn hit(game: &mut SessionMatch, status: Severity, zone: FaultZone, operator: Option<&str>) {
+        game.flow.status = status;
+        game.flow.incidents = vec![MatchIncident {
+            status,
+            zone: Some(zone),
+            operator: operator.map(str::to_string),
+            id: 1,
+            session_id: 1,
+            server_ip: RIOT.to_string(),
+            server_port: 7036,
+            match_started_at: game.flow.started_at.clone(),
+            started_at: game.flow.started_at.clone(),
+            ended_at: None,
+            cause: Some(IncidentCause::Loss),
+            basis: crate::services::usual::game_basis(RIOT),
+            at_least: false,
+            ping_ms: None,
+            usual_ms: None,
+            loss_pct: Some(4.0),
+            jitter_ms: None,
+            after_hop: None,
+            at_hop: None,
+            asn: None,
+        }];
+    }
+
+    #[tokio::test]
+    async fn a_place_is_only_shared_by_the_matches_hit_there() {
+        let session = Session::new().await;
+        for n in 0..3 {
+            session
+                .period(RIOT, 7036 + n, (i64::from(n) * 1900, i64::from(n) * 1900 + 1800), FlowKind::Game)
+                .await;
+        }
+        let mut matches = session.matches().await;
+        hit(&mut matches[0], Severity::Degraded, FaultZone::Isp, Some("SFR SA"));
+        hit(&mut matches[1], Severity::Watch, FaultZone::Isp, Some("SFR SA"));
+
+        let shared = trouble(&matches).unwrap();
+        assert_eq!((shared.affected, shared.single_place), (2, true));
+
+        hit(&mut matches[2], Severity::Watch, FaultZone::Home, None);
+
+        let mixed = trouble(&matches).unwrap();
+        assert_eq!((mixed.affected, mixed.single_place), (3, false));
+        assert_eq!(mixed.zone, Some(FaultZone::Isp));
     }
 
     #[test]

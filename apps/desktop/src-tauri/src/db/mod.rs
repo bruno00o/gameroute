@@ -5,6 +5,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 pub mod analytics;
+pub mod felt_lags;
 pub mod game_pings;
 pub mod games;
 pub mod hops;
@@ -18,6 +19,7 @@ pub mod storage;
 pub mod traceroutes;
 
 pub use analytics::get_analytics_repository;
+pub use felt_lags::get_felt_lag_repository;
 pub use game_pings::get_game_ping_repository;
 pub use games::get_game_repository;
 pub use hops::get_hop_repository;
@@ -82,6 +84,7 @@ pub fn init_repositories(pool: &SqlitePool) {
     live_probes::init_live_probe_repository(pool.clone());
     match_incidents::init_match_incident_repository(pool.clone());
     shared_reports::init_shared_report_repository(pool.clone());
+    felt_lags::init_felt_lag_repository(pool.clone());
 }
 
 #[cfg(test)]

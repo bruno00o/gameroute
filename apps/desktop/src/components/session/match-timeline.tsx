@@ -4,7 +4,7 @@ import { formatDuration, formatElapsed } from '@/lib/format'
 import { formatRouteMs } from '@/lib/route'
 import { severityLabel } from '@/lib/matches'
 import { cn } from '@/lib/utils'
-import { SeverityGlyph } from '@/components/status/severity-glyph'
+import { TimelineLegend } from '@/components/session/timeline-legend'
 
 const TICK_STEPS_SECS = [30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
 const MAX_TICKS = 6
@@ -21,10 +21,14 @@ const cellFill: Record<Severity, string> = {
     'bg-[repeating-linear-gradient(45deg,var(--line-strong)_0_1.5px,transparent_1.5px_5px)]',
 }
 
+type TimelineMarker = { offsetSecs: number; label: string }
+
 type MatchTimelineProps = {
   cells: TimelineCell[]
   bucketSecs: number
   durationSecs: number
+  latency?: boolean
+  markers?: TimelineMarker[]
   className?: string
 }
 
@@ -107,10 +111,41 @@ function cellTitle(cell: TimelineCell, bucketSecs: number): string {
   return [range, severityLabel(cell.status), ping].filter(Boolean).join(', ')
 }
 
-function MatchTimeline({ cells, bucketSecs, durationSecs, className }: MatchTimelineProps) {
+function Markers({ markers, total }: { markers: TimelineMarker[]; total: number }) {
+  return (
+    <div aria-hidden="true" data-slot="timeline-markers" className="relative h-5">
+      {markers.map(({ offsetSecs, label }) => {
+        const left = Math.min(100, Math.max(0, (offsetSecs / total) * 100))
+        return (
+          <span
+            key={offsetSecs}
+            style={{ left: `${left}%` }}
+            className="border-foreground absolute top-0 h-[38px] border-l-2"
+          >
+            <span
+              className={cn(
+                'text-label text-foreground absolute top-0 font-semibold whitespace-nowrap',
+                left > 70 ? 'right-2' : 'left-1.5'
+              )}
+            >
+              {label}
+            </span>
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function MatchTimeline({
+  cells,
+  bucketSecs,
+  durationSecs,
+  latency = true,
+  markers = [],
+  className,
+}: MatchTimelineProps) {
   const total = Math.max(durationSecs, cells.length * bucketSecs, 1)
-  const present = new Set(cells.map(cell => cell.status))
-  const flagged = (['watch', 'degraded', 'critical'] as const).filter(status => present.has(status))
 
   return (
     <figure
@@ -121,7 +156,8 @@ function MatchTimeline({ cells, bucketSecs, durationSecs, className }: MatchTime
       })}
       className={cn('flex flex-col gap-1.5', className)}
     >
-      <Latency cells={cells} />
+      {latency && <Latency cells={cells} />}
+      {markers.length > 0 && <Markers markers={markers} total={total} />}
       <ol aria-hidden="true" className="flex h-3 gap-px">
         {cells.map(cell => (
           <li
@@ -148,25 +184,10 @@ function MatchTimeline({ cells, bucketSecs, durationSecs, className }: MatchTime
         ))}
       </div>
       <figcaption className="text-label text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={cn('size-2.5', cellFill.ok)} />
-          {m.recap_legend_ok()}
-        </span>
-        {flagged.map(status => (
-          <span key={status} className="flex items-center gap-1.5">
-            <SeverityGlyph status={status} size={9} />
-            {severityLabel(status)}
-          </span>
-        ))}
-        {present.has('unmeasured') && (
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={cn('size-2.5', cellFill.unmeasured)} />
-            {m.recap_legend_unmeasured()}
-          </span>
-        )}
+        <TimelineLegend statuses={cells.map(cell => cell.status)} />
       </figcaption>
     </figure>
   )
 }
 
-export { MatchTimeline, type MatchTimelineProps }
+export { MatchTimeline, type MatchTimelineProps, type TimelineMarker }

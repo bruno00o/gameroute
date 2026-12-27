@@ -65,6 +65,10 @@ impl LiveStatusService {
             .map(|tracked| tracked.last.clone())
     }
 
+    pub fn follows(&self, session_id: i64) -> bool {
+        self.with(session_id, |_| ()).is_some()
+    }
+
     pub fn begin(&self, session_id: i64, game_name: &str, now: DateTime<Utc>) {
         *self.tracked.lock().unwrap_or_else(PoisonError::into_inner) = Some(Tracked {
             session_id,

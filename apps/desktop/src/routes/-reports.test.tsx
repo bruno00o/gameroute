@@ -52,10 +52,12 @@ function listItem(overrides: Partial<SessionListItem> = {}): SessionListItem {
     uniqueIpCount: 2,
     tracerouteCount: 2,
     matchCount: 3,
+    measuredCount: 3,
     medianPingMs: 17.6,
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }

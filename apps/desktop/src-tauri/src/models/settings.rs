@@ -39,6 +39,7 @@ pub struct AlertSettings {
     pub critical_alert: bool,
     pub do_not_disturb: bool,
     pub recap: RecapMode,
+    pub session_recap: RecapMode,
 }
 
 impl Default for AlertSettings {
@@ -47,6 +48,7 @@ impl Default for AlertSettings {
             critical_alert: true,
             do_not_disturb: false,
             recap: RecapMode::default(),
+            session_recap: RecapMode::Always,
         }
     }
 }
