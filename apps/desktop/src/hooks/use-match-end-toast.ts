@@ -46,7 +46,7 @@ export function useMatchEndToast() {
         const now = Date.now()
         const summary = summarizeMatch(incidents, match.matchStartedAt, now)
         if (!shouldAnnounce(settings.alerts.recap, summary)) return
-        const { title, description } = matchEndMessage(summary, match.matchStartedAt, now)
+        const { title, description } = matchEndMessage(summary)
         toast.info(title, {
           description,
           duration: TOAST_MS,

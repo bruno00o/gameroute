@@ -1,6 +1,12 @@
 import * as m from '@/paraglide/messages'
 import type { MatchIncident, RecapMode } from '@/types/backend'
-import { formatDuration, formatElapsed } from '@/lib/format'
+import {
+  clearedSentence,
+  connectionState,
+  operatorsOf,
+  plainDuration,
+  troublePlace,
+} from '@/lib/answer'
 
 export type MatchEndKind = 'clean' | 'degraded' | 'critical'
 
@@ -8,12 +14,6 @@ export type MatchEndSummary = {
   kind: MatchEndKind
   seconds: number
   worst: MatchIncident | null
-}
-
-const causeLabels = {
-  loss: m.match_end_cause_loss,
-  latency: m.match_end_cause_latency,
-  jitter: m.match_end_cause_jitter,
 }
 
 function secondsBetween(from: string, to: string | number): number {
@@ -51,29 +51,24 @@ export function shouldAnnounce(recap: RecapMode, summary: MatchEndSummary): bool
   return recap === 'always' || summary.kind !== 'clean'
 }
 
-export function matchEndMessage(
-  summary: MatchEndSummary,
-  matchStartedAt: string,
-  now: number
-): { title: string; description: string } {
+export function matchEndMessage(summary: MatchEndSummary): { title: string; description: string } {
   const { kind, seconds, worst } = summary
   if (kind === 'clean' || !worst) {
     return { title: m.match_end_title_clean(), description: m.match_end_body_clean() }
   }
-  const duration = formatDuration(seconds)
-  const title =
-    kind === 'critical'
-      ? m.match_end_title_critical({ duration })
-      : m.match_end_title_degraded({ duration })
-  const times = {
-    from: formatElapsed(secondsBetween(matchStartedAt, worst.startedAt)),
-    to: formatElapsed(secondsBetween(matchStartedAt, worst.endedAt ?? now)),
+  const { zone } = worst
+  const operators = operatorsOf(zone, worst.operator)
+  const where = troublePlace(zone, operators)
+  const trouble = m.plain_title_for({
+    state: connectionState(worst.status, worst.cause),
+    duration: plainDuration(seconds),
+  })
+  return {
+    title: m.match_end_title_trouble({ trouble }),
+    description: where
+      ? [`${m.plain_title_was({ where })}.`, clearedSentence(zone, operators)]
+          .filter(Boolean)
+          .join(' ')
+      : m.plain_lead_unlocated(),
   }
-  const cause = worst.cause ? causeLabels[worst.cause]() : null
-  const fact = !cause
-    ? ''
-    : worst.operator
-      ? m.match_end_fact_at({ cause, operator: worst.operator, ...times })
-      : m.match_end_fact({ cause, ...times })
-  return { title, description: fact }
 }

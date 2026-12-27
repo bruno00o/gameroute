@@ -154,7 +154,7 @@ describe('Sessions list', () => {
 
     await screen.findByRole('row', { name: /Very unstable/ })
     expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
-      'Started',
+      'Start',
       'Game',
       'Connection',
       'Matches',

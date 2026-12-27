@@ -19,7 +19,7 @@ function PlainMatchTable({
     () => [
       {
         key: 'number',
-        label: m.sessions_col_matches(),
+        label: m.plain_col_match(),
         render: match => (
           <span className="font-medium">{m.match_title({ number: String(match.number) })}</span>
         ),

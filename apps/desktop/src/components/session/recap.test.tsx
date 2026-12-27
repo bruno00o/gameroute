@@ -64,7 +64,7 @@ describe('MatchTimeline', () => {
     render(<MatchTimeline cells={recapCells(4)} bucketSecs={30} durationSecs={120} />)
 
     const legend = screen.getByRole('figure').querySelector('figcaption')!
-    expect(legend).toHaveTextContent('Under the thresholds')
+    expect(legend).toHaveTextContent('Normal')
     expect(legend).toHaveTextContent('No measurement')
     expect(legend).not.toHaveTextContent('Unstable')
   })

@@ -35,7 +35,7 @@ function Step({ step }: { step: AnswerStep }) {
       data-status={step.status}
       aria-current={step.guilty || undefined}
       className={cn(
-        'bg-muted flex min-w-0 flex-[1_1_200px] flex-col gap-3 rounded-sm border px-5 pt-4 pb-5',
+        'bg-muted flex min-w-0 flex-[1_1_0%] flex-col gap-3 rounded-sm border px-5 pt-4 pb-5',
         step.guilty && guiltyBox[step.status]
       )}
     >
@@ -59,22 +59,33 @@ function Step({ step }: { step: AnswerStep }) {
 
 function AnswerPath({ steps }: { steps: AnswerStep[] }) {
   return (
-    <ol
-      data-slot="answer-path"
-      aria-label={m.plain_path_label()}
-      className="flex flex-wrap items-stretch gap-3"
-    >
-      {steps.map((step, index) => (
-        <Fragment key={step.zone}>
-          {index > 0 && (
-            <li aria-hidden="true" className="text-ink-subtle flex items-center max-[820px]:hidden">
-              <RiArrowRightLine className="size-5" />
-            </li>
-          )}
-          <Step step={step} />
-        </Fragment>
-      ))}
-    </ol>
+    <div className="@container">
+      <ol
+        data-slot="answer-path"
+        aria-label={m.plain_path_label()}
+        className={cn(
+          'flex flex-col gap-3',
+          steps.length > 3 ? '@min-[900px]:flex-row' : '@min-[640px]:flex-row'
+        )}
+      >
+        {steps.map((step, index) => (
+          <Fragment key={step.zone}>
+            {index > 0 && (
+              <li
+                aria-hidden="true"
+                className={cn(
+                  'text-ink-subtle hidden items-center',
+                  steps.length > 3 ? '@min-[900px]:flex' : '@min-[640px]:flex'
+                )}
+              >
+                <RiArrowRightLine className="size-5" />
+              </li>
+            )}
+            <Step step={step} />
+          </Fragment>
+        ))}
+      </ol>
+    </div>
   )
 }
 
