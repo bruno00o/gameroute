@@ -1,5 +1,6 @@
 import * as m from '@/paraglide/messages'
 import type { SessionListItem } from '@/types/backend'
+import { matchCount, matchesHit, operatorsOf, shortState, troublePlace } from '@/lib/answer'
 import {
   computeDurationSecs,
   formatDayTime,
@@ -14,9 +15,66 @@ const NBSP = ' '
 
 export function sessionColumns({
   sortable,
+  detailed = false,
 }: {
   sortable?: boolean
+  detailed?: boolean
 } = {}): DataTableColumn<SessionListItem>[] {
+  return detailed ? detailedColumns(sortable) : plainColumns(sortable)
+}
+
+function plainColumns(sortable?: boolean): DataTableColumn<SessionListItem>[] {
+  return [
+    {
+      key: 'startedAt',
+      label: m.sessions_col_started(),
+      sortable,
+      render: session => (
+        <span className="whitespace-nowrap">{formatDayTime(session.startedAt)}</span>
+      ),
+    },
+    {
+      key: 'gameName',
+      label: m.sessions_col_game(),
+      sortable,
+      render: session => <span className="font-medium">{session.gameName}</span>,
+    },
+    {
+      key: 'status',
+      label: m.plain_col_connection(),
+      sortable,
+      render: session =>
+        session.status && (
+          <StatusPill status={session.status} size="sm">
+            {shortState(session.status, session.trouble?.cause)}
+          </StatusPill>
+        ),
+    },
+    {
+      key: 'matchCount',
+      label: m.sessions_col_matches(),
+      sortable,
+      render: sessionMatchesText,
+    },
+    {
+      key: 'duration',
+      label: m.sessions_col_duration(),
+      align: 'end',
+      mono: true,
+      sortable,
+      render: sessionDuration,
+    },
+  ]
+}
+
+export function sessionMatchesText({ matchCount: count, trouble }: SessionListItem): string {
+  if (count === 0) return m.plain_matches_none()
+  if (!trouble) return matchCount(count)
+  const place = troublePlace(trouble.zone, operatorsOf(trouble.zone, trouble.operator))
+  return [matchesHit(trouble.affected, count), place].filter(Boolean).join(', ')
+}
+
+function detailedColumns(sortable?: boolean): DataTableColumn<SessionListItem>[] {
   return [
     {
       key: 'gameName',

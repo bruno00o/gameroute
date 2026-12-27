@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { SessionListItem, SessionListPage } from '@/types/backend'
 import { getSessionList } from '@/lib/tauri'
 import { Route } from './index'
+import { useSettingsStore } from '@/stores/settings-store'
 
 const navigate = vi.hoisted(() => vi.fn())
 
@@ -96,6 +97,7 @@ const cells = (name: RegExp) => within(row(name)).getAllByRole('cell')
 const lastFilter = () => listSessions.mock.lastCall?.[0]
 
 beforeEach(() => {
+  useSettingsStore.setState({ advancedMode: true })
   listSessions.mockReset()
   navigate.mockReset()
 })
@@ -126,6 +128,53 @@ describe('Sessions list', () => {
       'up to the last responding router'
     )
     expect(within(league[5]).getByText('Good')).toBeInTheDocument()
+  })
+
+  it('says in words how each session went and where the problem was', async () => {
+    useSettingsStore.setState({ advancedMode: false })
+    listSessions.mockResolvedValue(
+      page([
+        session({
+          id: 1,
+          matchCount: 5,
+          status: 'critical',
+          trouble: { affected: 4, cause: 'loss', zone: 'isp', operator: 'SFR SA' },
+        }),
+        session({
+          id: 2,
+          matchCount: 1,
+          status: 'watch',
+          trouble: { affected: 1, cause: 'latency', zone: null, operator: null },
+        }),
+        session({ id: 3, matchCount: 6, status: 'ok' }),
+        session({ id: 4, matchCount: 0, status: null }),
+      ])
+    )
+    renderPage()
+
+    await screen.findByRole('row', { name: /Very unstable/ })
+    expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+      'Started',
+      'Game',
+      'Connection',
+      'Matches',
+      'Duration',
+    ])
+    const text = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map(item =>
+        within(item)
+          .getAllByRole('cell')
+          .slice(2, 4)
+          .map(cell => cell.textContent)
+      )
+    expect(text).toEqual([
+      ['Very unstable', '4 matches out of 5, at SFR'],
+      ['Ping a bit high', '1 match out of 1'],
+      ['Good connection', '6 matches'],
+      ['—', 'No match recognized'],
+    ])
   })
 
   it('never shows zero for a session it could not measure', async () => {

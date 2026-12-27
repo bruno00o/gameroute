@@ -11,6 +11,7 @@ import { exportSessionsList } from '@/lib/export-csv'
 import { formatDay, formatNumber } from '@/lib/format'
 import { counted } from '@/lib/route-history'
 import { errorMessage } from '@/lib/utils'
+import { useSettingsStore } from '@/stores/settings-store'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { TextField } from '@/components/ui/text-field'
@@ -90,7 +91,8 @@ function SessionsPage() {
     }
   }
 
-  const columns = useMemo(() => sessionColumns(), [])
+  const detailed = useSettingsStore(s => s.advancedMode)
+  const columns = useMemo(() => sessionColumns({ detailed }), [detailed])
 
   const hasSessions = (data?.recorded ?? 0) > 0
   const sessions = data?.items ?? []

@@ -138,14 +138,14 @@ describe('MatchTable', () => {
 
 describe('SessionScreen', () => {
   it('opens on the facts of the session', () => {
-    render(<SessionScreen detail={sessionDetail()} matches={sessionMatches()} />)
+    render(<SessionScreen detailed detail={sessionDetail()} matches={sessionMatches()} />)
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('VALORANT, 15:40 → 20:14')
     expect(screen.getByText(/3 matches, 2 game servers, 2 voice servers/)).toBeInTheDocument()
   })
 
   it('titles the verdict with its figure and locates the silent server', () => {
-    render(<SessionScreen detail={sessionDetail()} matches={sessionMatches()} />)
+    render(<SessionScreen detailed detail={sessionDetail()} matches={sessionMatches()} />)
 
     const verdict = screen.getByRole('region', { name: /^≥\s18\sms to the server, no loss$/ })
     expect(verdict).toHaveTextContent('2/3 matches measured, one trace per server')
@@ -175,7 +175,7 @@ describe('SessionScreen', () => {
           }
         : trace
     )
-    render(<SessionScreen detail={detail} matches={sessionMatches()} />)
+    render(<SessionScreen detailed detail={detail} matches={sessionMatches()} />)
 
     const transit = document.querySelector('[data-slot=verdict] [data-zone=transit]')
     expect(transit).toHaveTextContent('TransitNo visible transit provider')
@@ -193,7 +193,7 @@ describe('SessionScreen', () => {
     const detail = sessionDetail({
       traceroutes: [trace(11, RIOT, at(15, 45, 41), riotRoute('critical'))],
     })
-    render(<SessionScreen detail={detail} matches={matches} />)
+    render(<SessionScreen detailed detail={detail} matches={matches} />)
 
     const verdict = screen.getByRole('region', { name: '33% loss at RETN during matches 1 and 2' })
     expect(verdict).toHaveAttribute('data-status', 'critical')
@@ -207,7 +207,7 @@ describe('SessionScreen', () => {
   })
 
   it('draws matches and every voice flow on the timeline, linked or not', () => {
-    render(<SessionScreen detail={sessionDetail()} matches={sessionMatches()} />)
+    render(<SessionScreen detailed detail={sessionDetail()} matches={sessionMatches()} />)
 
     const games = screen.getByRole('list', { name: 'Matches, Riot Games' })
     expect(
@@ -231,6 +231,7 @@ describe('SessionScreen', () => {
     const [, , unmeasured] = sessionMatches()
     render(
       <SessionScreen
+        detailed
         detail={sessionDetail()}
         matches={[{ ...unmeasured, number: 1 }]}
         onRetry={() => {}}
@@ -249,6 +250,7 @@ describe('SessionScreen', () => {
     const [, , unmeasured] = sessionMatches()
     render(
       <SessionScreen
+        detailed
         detail={sessionDetail({ endedAt: null })}
         matches={[{ ...unmeasured, number: 1 }]}
         onRetry={() => {}}
@@ -261,7 +263,11 @@ describe('SessionScreen', () => {
 
   it('shows an empty state and no verdict for a session without matches', () => {
     render(
-      <SessionScreen detail={sessionDetail({ ipPeriods: [], traceroutes: [] })} matches={[]} />
+      <SessionScreen
+        detailed
+        detail={sessionDetail({ ipPeriods: [], traceroutes: [] })}
+        matches={[]}
+      />
     )
 
     expect(screen.getByText('No match in this session')).toBeInTheDocument()
@@ -273,6 +279,7 @@ describe('SessionScreen', () => {
   it('waits for the first match while the session is still running', () => {
     render(
       <SessionScreen
+        detailed
         detail={sessionDetail({ endedAt: null, ipPeriods: [], traceroutes: [] })}
         matches={[]}
       />

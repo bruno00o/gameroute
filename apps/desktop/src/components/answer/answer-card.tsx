@@ -25,7 +25,6 @@ function AnswerCard({ answer, aside, action, onPrepareReport, className }: Answe
       {m.plain_report_for({ isp: report })}
     </Button>
   )
-  const button = reportAction || action
 
   return (
     <section
@@ -64,7 +63,12 @@ function AnswerCard({ answer, aside, action, onPrepareReport, className }: Answe
             <h3 className="text-heading text-foreground">{m.live_advice_label()}</h3>
             <p className="text-body text-muted-foreground max-w-[65ch]">{advice}</p>
           </div>
-          {button}
+          {(action || reportAction) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {action}
+              {reportAction}
+            </div>
+          )}
         </div>
       ) : (
         action && <div className="flex">{action}</div>

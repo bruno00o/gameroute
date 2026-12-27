@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -169,5 +169,22 @@ describe('Match route', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/reports'))
     expect(router.state.location.search).toEqual({ session: 1 })
+  })
+
+  it('sums up the session, then opens a match from the list', async () => {
+    const user = userEvent.setup()
+    const router = renderAt('/sessions/1')
+
+    const answer = await waitFor(() => {
+      const found = document.querySelector('[data-slot=answer]') as HTMLElement
+      expect(found).not.toBeNull()
+      return found
+    })
+    expect(answer).toHaveTextContent('Good connection on your 2 matches')
+    const matches = screen.getByRole('region', { name: 'Matches' })
+    expect(within(matches).getByRole('row', { name: /Match 3/ })).toHaveTextContent('Not measured')
+
+    await user.click(within(matches).getByRole('row', { name: /Match 2/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sessions/1/matches/2'))
   })
 })

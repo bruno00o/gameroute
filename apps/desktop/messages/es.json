@@ -1199,5 +1199,11 @@
   "plain_now_what_ping": "Tu ping es más alto de lo normal.",
   "plain_measuring_title": "La medición está empezando",
   "plain_measuring_body": "El resultado aparecerá en unos segundos.",
-  "plain_details_hint_live": "Ping, pérdida, ruta completa y servidor, en directo"
+  "plain_details_hint_live": "Ping, pérdida, ruta completa y servidor, en directo",
+  "plain_home_slower": "Tu ping allí es de unos {ping}, en lugar de {usual}.",
+  "plain_home_high": "Tu ping allí es de unos {ping}.",
+  "plain_home_unmeasured": "Ningún punto del camino respondió a GameRoute durante estas partidas. No es un problema de conexión.",
+  "plain_home_ping_usual": "{ping}, como siempre",
+  "plain_home_ping_over": "{ping}, frente a {usual} normalmente",
+  "plain_home_no_problem": "Ninguno"
 }

@@ -408,6 +408,13 @@ export function matchState(match: SessionMatch): string {
   return shortState(match.status, ratingIncident(match)?.cause ?? null)
 }
 
+export function matchPlace(match: SessionMatch): string | null {
+  const incident = ratingIncident(match)
+  return incident
+    ? troublePlace(incident.zone, operatorsOf(incident.zone, incident.operator))
+    : null
+}
+
 export function matchCount(count: number): string {
   const params = { count: String(count) }
   return count === 1 ? m.plain_matches_one(params) : m.plain_matches_other(params)

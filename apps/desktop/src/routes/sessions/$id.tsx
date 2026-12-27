@@ -168,6 +168,7 @@ function SessionPage() {
             params: { id, n: String(match.number) },
           })
         }
+        onPrepareReport={() => navigate({ to: '/reports', search: { session: sessionId } })}
         onRetry={retry}
         retrying={retryMutation.isPending}
         now={detailQuery.dataUpdatedAt}
