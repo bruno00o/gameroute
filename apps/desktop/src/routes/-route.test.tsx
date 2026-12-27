@@ -191,6 +191,8 @@ function server(overrides: Partial<ServerSummaryItem> = {}): ServerSummaryItem {
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'ok',
     lastIncident: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }

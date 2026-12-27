@@ -58,7 +58,7 @@ describe('Alert settings', () => {
     renderScreen()
 
     const toggle = screen.getByRole('switch', {
-      name: 'Warn me when the connection turns critical',
+      name: 'Warn me when the connection turns very unstable',
     })
     await waitFor(() => expect(toggle).toBeEnabled())
     expect(toggle).toBeChecked()
@@ -67,7 +67,7 @@ describe('Alert settings', () => {
     ).not.toBeChecked()
     expect(
       await screen.findByText(
-        /after 30 s in the critical state: loss of at least 5%, jitter of at least 30 ms or ping 100 ms above your usual/
+        /after 30 s of very unstable connection: loss of at least 5%, jitter of at least 30 ms or ping 100 ms above your usual/
       )
     ).toBeInTheDocument()
   })
@@ -85,7 +85,7 @@ describe('Alert settings', () => {
     renderScreen()
 
     const toggle = screen.getByRole('switch', {
-      name: 'Warn me when the connection turns critical',
+      name: 'Warn me when the connection turns very unstable',
     })
     await waitFor(() => expect(toggle).toBeEnabled())
     await userEvent.click(toggle)
@@ -128,7 +128,7 @@ describe('Alert settings', () => {
 
     const table = await screen.findByRole('table', { name: 'Thresholds of each status' })
     const critical = within(table).getAllByRole('row')[3]
-    expect(critical).toHaveTextContent('Critical')
+    expect(critical).toHaveTextContent('Very unstable')
     expect(critical).toHaveTextContent('≥ 5%')
     expect(critical).toHaveTextContent('≥ 30 ms')
     expect(critical).toHaveTextContent('+100 ms')

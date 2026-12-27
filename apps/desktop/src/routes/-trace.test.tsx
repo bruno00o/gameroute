@@ -281,7 +281,7 @@ describe('Trace screen', () => {
     expect(within(strip).getByText('SFR')).toBeInTheDocument()
     expect(within(strip).getByText('RETN')).toBeInTheDocument()
     const panel = strip.closest('section')!
-    expect(within(panel).getByText('Degraded')).toBeInTheDocument()
+    expect(within(panel).getByText('Unstable')).toBeInTheDocument()
     expect(panel).toHaveTextContent(`Game server, Riot Games`)
     expect(panel).toHaveTextContent('4 hops')
     expect(document.querySelector('[data-kind="pending"]')).toBeNull()

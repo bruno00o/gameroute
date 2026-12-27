@@ -80,6 +80,8 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     usual: { medianMs: 12.2, sampleCount: 18 },
     status: 'watch',
     lastIncident: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }
@@ -216,7 +218,7 @@ describe('Games', () => {
   it('shows the recent ping against the usual one, with a lower bound when it is not at the server', async () => {
     renderPage()
 
-    await waitFor(() => expect(cells(/VALORANT/)[3]).toHaveTextContent('Watch'))
+    await waitFor(() => expect(cells(/VALORANT/)[3]).toHaveTextContent('Slightly unstable'))
     const valorant = cells(/VALORANT/)[3]
     expect(valorant).toHaveTextContent(`≥${NB}17${NB}ms`)
     expect(valorant).toHaveTextContent(`usually ≥${NB}12${NB}ms`)
@@ -267,6 +269,8 @@ describe('Games', () => {
           usual: { medianMs: 12, sampleCount: 18 },
           lossPct: 3,
           jitterMs: null,
+          zone: null,
+          operator: null,
         },
       }),
     ])

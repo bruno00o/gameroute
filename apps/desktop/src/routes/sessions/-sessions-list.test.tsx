@@ -40,6 +40,7 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }
@@ -110,10 +111,10 @@ describe('Sessions list', () => {
     expect(screen.getByText('65 sessions since Jul 10')).toBeInTheDocument()
     expect(listSessions).toHaveBeenCalledWith({ toReview: false }, 20, 0)
 
-    const valorant = cells(/^VALORANT.*Watch/)
+    const valorant = cells(/^VALORANT.*Slightly unstable/)
     expect(valorant[3]).toHaveTextContent('4')
     expect(valorant[4].textContent).toBe(`≥${NB}18${NB}ms`)
-    expect(within(valorant[5]).getByText('Watch')).toBeInTheDocument()
+    expect(within(valorant[5]).getByText('Slightly unstable')).toBeInTheDocument()
     expect(valorant[5].querySelector('[data-slot=severity-glyph]')).toBeInTheDocument()
 
     const league = cells(/League of Legends/)
@@ -232,10 +233,10 @@ describe('Sessions list', () => {
     expect(picker).toHaveTextContent('Game:League of Legends')
 
     listSessions.mockResolvedValue(page([]))
-    await userEvent.click(screen.getByRole('button', { name: 'To review' }))
+    await userEvent.click(screen.getByRole('button', { name: 'With a problem' }))
     await waitFor(() => expect(lastFilter()).toEqual({ game: 'League of Legends', toReview: true }))
 
-    expect(await screen.findByText('No sessions to review')).toBeInTheDocument()
+    expect(await screen.findByText('No sessions with a problem')).toBeInTheDocument()
     expect(screen.getByText('No measured match went past a threshold.')).toBeInTheDocument()
 
     listSessions.mockResolvedValue(page(rows))

@@ -56,6 +56,7 @@ function listItem(overrides: Partial<SessionListItem> = {}): SessionListItem {
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }

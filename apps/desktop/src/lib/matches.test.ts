@@ -275,7 +275,7 @@ describe('match watched live', () => {
   it('gives the incidents to the diagnostic and to the AI export', () => {
     const matches = watched('critical', [loss])
     expect(sessionDiagnostic(sessionDetail(), matches)).toContain(
-      `Critical, 40${NB}s incident at your ISP at 16:06: 10% loss`
+      `Very unstable, 40${NB}s incident at your ISP at 16:06: 10% loss`
     )
     const text = generateSessionExport(sessionDetail(), matches)
     expect(text).toContain('loss during the match 5.6% (1 probe per second)')

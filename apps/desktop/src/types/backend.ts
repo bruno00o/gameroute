@@ -47,12 +47,20 @@ export type Session = {
   endedAt: string | null
 }
 
+export type MatchTrouble = {
+  affected: number
+  cause: IncidentCause | null
+  zone: FaultZone | null
+  operator: string | null
+}
+
 export type MatchSummary = {
   matchCount: number
   medianPingMs: number | null
   medianPingAtLeast: boolean
   medianPingByGame: boolean
   status: Severity | null
+  trouble: MatchTrouble | null
 }
 
 export type SessionListItem = MatchSummary & {
@@ -756,6 +764,8 @@ export type ServerIncident = {
   usual: UsualPing
   lossPct: number
   jitterMs: number | null
+  zone: FaultZone | null
+  operator: string | null
 }
 
 export type ServerSummaryItem = {
@@ -771,6 +781,8 @@ export type ServerSummaryItem = {
   usual: UsualPing
   status: Severity | null
   lastIncident: ServerIncident | null
+  troubledCount: number
+  worstIncident: ServerIncident | null
 }
 
 export type ServerSummary = {

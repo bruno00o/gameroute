@@ -156,7 +156,7 @@ describe('Mini window', () => {
       'Loss of 4% at RETN, not at home'
     )
     expect(document.querySelector('[data-slot=mini-facts]')).toBeNull()
-    expect(document.querySelector('[data-slot=status-pill]')).toHaveTextContent('Degraded')
+    expect(document.querySelector('[data-slot=status-pill]')).toHaveTextContent('Unstable')
   })
 
   it('marks a frozen signal as stale, without cyan or a curve', () => {

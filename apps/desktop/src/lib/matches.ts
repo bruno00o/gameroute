@@ -100,7 +100,7 @@ export function matchMeasure(flow: MeasuredFlow): PingMeasure | null {
   }
 }
 
-function ratedLoss(flow: MeasuredFlow): number {
+export function ratedLoss(flow: MeasuredFlow): number {
   if (flow.game?.lossPct != null) return flow.game.lossPct
   return flow.liveLossPct != null ? 0 : (flow.trace?.lossPct ?? 0)
 }
@@ -112,7 +112,7 @@ export function worstIncident(flow: MeasuredFlow): MatchIncident | null {
   )
 }
 
-function ratingIncident(flow: MeasuredFlow): MatchIncident | null {
+export function ratingIncident(flow: MeasuredFlow): MatchIncident | null {
   const incident = worstIncident(flow)
   return incident?.status === flow.status ? incident : null
 }
@@ -149,7 +149,7 @@ function incidentProblem(incident: MatchIncident): string {
     : m.recap_value_ping({ value: formatRouteMs(incident.pingMs, incident.atLeast) })
 }
 
-function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
+export function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
   const end = Date.parse(incident.endedAt ?? flow.endedAt)
   return formatDuration(Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000)))
 }
@@ -391,7 +391,7 @@ export function flowProvenance(
   return present([upTo, when])
 }
 
-function present(items: (string | null | undefined)[]): string[] {
+export function present(items: (string | null | undefined)[]): string[] {
   return items.filter((item): item is string => item != null)
 }
 
@@ -434,7 +434,7 @@ export type SessionVerdict = {
   reference: SessionMatch | null
 }
 
-function zoneOperator(zone: RouteZone, route: OperatorRoute): string | null {
+export function zoneOperator(zone: RouteZone, route: OperatorRoute): string | null {
   const names = route.segments
     .filter(segment => segment.zone === zone)
     .map(segmentName)
@@ -514,7 +514,7 @@ function unmeasuredSentence(count: number, ongoing: boolean) {
     : m.verdict_some_unmeasured_other(params)
 }
 
-function unmeasuredTitle(matches: SessionMatch[], ongoing: boolean) {
+export function unmeasuredTitle(matches: SessionMatch[], ongoing: boolean) {
   const number = String(matches[0].number)
   const count = String(matches.length)
   if (ongoing) {
@@ -551,7 +551,7 @@ export function faultAdvice(zone: FaultZone | null): string | null {
   }
 }
 
-function isLossCause(
+export function isLossCause(
   flow: MeasuredFlow,
   trace: PingMeasure,
   thresholds?: SeverityThresholds | null
@@ -563,7 +563,7 @@ function isLossCause(
   return thresholdLevel(loss, steps) >= latencyLevel(trace, thresholds)
 }
 
-function lossOrigin(route: OperatorRoute | null | undefined): {
+export function lossOrigin(route: OperatorRoute | null | undefined): {
   zone: RouteZone | null
   where: string | null
 } {
@@ -597,7 +597,7 @@ function mostTraced(matches: SessionMatch[]): SessionMatch {
   )
 }
 
-function routeZone(zone: FaultZone | null): RouteZone | null {
+export function routeZone(zone: FaultZone | null): RouteZone | null {
   return ZONES.find(item => item === zone) ?? null
 }
 

@@ -139,7 +139,7 @@ describe('Match route', () => {
     renderAt('/sessions/1/matches/2')
 
     expect(
-      await screen.findByRole('region', { name: 'The match, in 30 s slices' })
+      await screen.findByRole('region', { name: 'The match, minute by minute' })
     ).toBeInTheDocument()
     expect(getMatchRecap).toHaveBeenCalledWith(1, 102)
   })
@@ -159,7 +159,7 @@ describe('Match route', () => {
 
     await screen.findByRole('heading', { level: 1 })
     expect(document.querySelector('[data-slot=timeline-pending]')).toBeInTheDocument()
-    expect(document.querySelector('[data-slot=verdict]')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=answer]')).toBeInTheDocument()
   })
 
   it('prepares a report from the match', async () => {

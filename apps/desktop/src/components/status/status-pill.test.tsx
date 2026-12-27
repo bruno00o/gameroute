@@ -9,14 +9,14 @@ describe('StatusPill', () => {
   it('always pairs the glyph with the word', () => {
     render(<StatusPill status="watch" />)
 
-    const pill = screen.getByText('Watch').parentElement!
+    const pill = screen.getByText('Slightly unstable').parentElement!
     expect(pill.querySelector('[data-slot=severity-glyph]')).toHaveAttribute('data-status', 'watch')
   })
 
   it('has no fill by default', () => {
     render(<StatusPill status="critical" />)
 
-    expect(screen.getByText('Critical').parentElement!.className).not.toMatch(/bg-/)
+    expect(screen.getByText('Very unstable').parentElement!.className).not.toMatch(/bg-/)
   })
 
   it('fills only degraded and critical in the soft variant', () => {
@@ -30,9 +30,9 @@ describe('StatusPill', () => {
     )
 
     expect(screen.getByText('Good').parentElement!.className).not.toMatch(/bg-/)
-    expect(screen.getByText('Watch').parentElement!.className).not.toMatch(/bg-/)
-    expect(screen.getByText('Degraded').parentElement).toHaveClass('bg-degraded-soft')
-    expect(screen.getByText('Critical').parentElement).toHaveClass('bg-critical-soft')
+    expect(screen.getByText('Slightly unstable').parentElement!.className).not.toMatch(/bg-/)
+    expect(screen.getByText('Unstable').parentElement).toHaveClass('bg-degraded-soft')
+    expect(screen.getByText('Very unstable').parentElement).toHaveClass('bg-critical-soft')
   })
 
   it('accepts a custom label', () => {

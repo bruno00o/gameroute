@@ -90,7 +90,7 @@ describe('matchEndMessage', () => {
     const summary = summarizeMatch([incident({})], STARTED, NOW)
     const message = matchEndMessage(summary, STARTED, NOW)
 
-    expect(message.title).toBe('Match over, degraded for 6 min 10 s')
+    expect(message.title).toBe('Match over, unstable connection for 6 min 10 s')
     expect(message.description).toBe('Loss at RETN from 22:40 to 28:50.')
   })
 
@@ -98,7 +98,7 @@ describe('matchEndMessage', () => {
     const summary = summarizeMatch([incident({ operator: null, status: 'critical' })], STARTED, NOW)
     const message = matchEndMessage(summary, STARTED, NOW)
 
-    expect(message.title).toContain('critical for')
+    expect(message.title).toContain('very unstable connection for')
     expect(message.description).toBe('Loss from 22:40 to 28:50.')
   })
 

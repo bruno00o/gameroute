@@ -26,6 +26,7 @@ function renderMatch(number: number, props: Partial<MatchScreenProps> = {}) {
       matches={matches}
       match={matches[number - 1]}
       thresholds={thresholds()}
+      detailed
       {...props}
     />
   )
@@ -42,6 +43,57 @@ function headerStatus() {
 }
 
 const verdict = () => document.querySelector('[data-slot=verdict]') as HTMLElement
+
+const answerCard = () => document.querySelector('[data-slot=answer]') as HTMLElement
+
+const hitMatches = () =>
+  sessionMatches().map(match =>
+    match.number === 2
+      ? { ...match, status: 'degraded' as const, liveLossPct: 1.3, incidents: [recapIncident()] }
+      : match
+  )
+
+describe('MatchScreen in plain words', () => {
+  it('answers first, then shows the minutes and keeps the figures behind a button', async () => {
+    const user = userEvent.setup()
+    renderMatch(2, { detailed: false, matches: hitMatches(), recap: matchRecap() })
+
+    expect(answerCard()).toHaveAttribute('data-status', 'degraded')
+    expect(within(answerCard()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'The problem was at SFR'
+    )
+    expect(region('The match, minute by minute')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=match-timeline-latency]')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Route' })).toBeNull()
+    expect(headerStatus()).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Show details' }))
+    expect(region('Route')).toBeInTheDocument()
+    expect(region('Why this status')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Hide details' }))
+    expect(screen.queryByRole('region', { name: 'Route' })).toBeNull()
+  })
+
+  it('offers one report button, for the operator at fault', async () => {
+    const user = userEvent.setup()
+    const onPrepareReport = vi.fn()
+    renderMatch(2, { detailed: false, matches: hitMatches(), onPrepareReport })
+
+    await user.click(screen.getByRole('button', { name: 'Prepare a report for SFR' }))
+    expect(onPrepareReport).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Prepare a report' })).toBeNull()
+  })
+
+  it('keeps the report button in the header of a good match', () => {
+    renderMatch(1, { detailed: false, onPrepareReport: vi.fn() })
+
+    expect(answerCard()).toHaveTextContent('Good connection, nothing to report')
+    expect(answerCard().querySelector('[data-slot=answer-advice]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Prepare a report' })).toBeInTheDocument()
+    expect(screen.getByText(/^VALORANT, 6\smin 36\ss$/)).toBeInTheDocument()
+  })
+})
 
 describe('MatchScreen', () => {
   it('leads with what happened, where and what to do', () => {
@@ -114,8 +166,9 @@ describe('MatchScreen', () => {
     expect(why).toHaveTextContent('This match was watched live')
   })
 
-  it('gives the figures of the trace with their source', () => {
-    renderMatch(1)
+  it('gives the figures of the trace with their source', async () => {
+    renderMatch(1, { detailed: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
 
     const measures = region('This match')
     expect(measures).toHaveTextContent('From the trace at 0:41')
@@ -217,6 +270,7 @@ describe('MatchScreen', () => {
         matches={matches}
         match={matches[2]}
         thresholds={thresholds()}
+        detailed
       />
     )
 
@@ -262,7 +316,7 @@ describe('MatchScreen', () => {
       'loss ≥ 2%, ping ≥ 100 ms, jitter ≥ 15 ms',
       'loss ≥ 5%, ping ≥ 150 ms, jitter ≥ 30 ms',
     ])
-    expect(why.querySelector('[data-current]')).toHaveTextContent('Critical')
+    expect(why.querySelector('[data-current]')).toHaveTextContent('Very unstable')
   })
 
   it('names the threshold a lossy match went past', () => {
@@ -273,7 +327,7 @@ describe('MatchScreen', () => {
 
     const why = region('Why this status')
     expect(why).toHaveTextContent('Loss 3%, 2% threshold reached')
-    expect(why.querySelector('[data-current]')).toHaveTextContent('Degraded')
+    expect(why.querySelector('[data-current]')).toHaveTextContent('Unstable')
   })
 
   it('compares the ping with the usual value when there is one', () => {
@@ -290,7 +344,7 @@ describe('MatchScreen', () => {
     expect(why).toHaveTextContent('median of the 20 previous measurements')
     const rules = within(why).getAllByRole('definition')
     expect(rules[0].textContent?.replace(/\s+/g, ' ')).toBe('loss ≥ 0.5%, ping ≥ usual +20 ms')
-    expect(why.querySelector('[data-current]')).toHaveTextContent('Watch')
+    expect(why.querySelector('[data-current]')).toHaveTextContent('Slightly unstable')
   })
 
   it('shows the voice flow linked to the match', () => {

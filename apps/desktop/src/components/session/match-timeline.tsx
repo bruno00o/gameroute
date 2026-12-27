@@ -25,6 +25,7 @@ type MatchTimelineProps = {
   cells: TimelineCell[]
   bucketSecs: number
   durationSecs: number
+  latency?: boolean
   className?: string
 }
 
@@ -107,7 +108,13 @@ function cellTitle(cell: TimelineCell, bucketSecs: number): string {
   return [range, severityLabel(cell.status), ping].filter(Boolean).join(', ')
 }
 
-function MatchTimeline({ cells, bucketSecs, durationSecs, className }: MatchTimelineProps) {
+function MatchTimeline({
+  cells,
+  bucketSecs,
+  durationSecs,
+  latency = true,
+  className,
+}: MatchTimelineProps) {
   const total = Math.max(durationSecs, cells.length * bucketSecs, 1)
   const present = new Set(cells.map(cell => cell.status))
   const flagged = (['watch', 'degraded', 'critical'] as const).filter(status => present.has(status))
@@ -121,7 +128,7 @@ function MatchTimeline({ cells, bucketSecs, durationSecs, className }: MatchTime
       })}
       className={cn('flex flex-col gap-1.5', className)}
     >
-      <Latency cells={cells} />
+      {latency && <Latency cells={cells} />}
       <ol aria-hidden="true" className="flex h-3 gap-px">
         {cells.map(cell => (
           <li

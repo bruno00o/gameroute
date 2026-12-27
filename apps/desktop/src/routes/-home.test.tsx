@@ -83,6 +83,8 @@ function incident(overrides: Partial<ServerIncident> = {}): ServerIncident {
     usual: { medianMs: 17.2, sampleCount: 20 },
     lossPct: 0,
     jitterMs: null,
+    zone: null,
+    operator: null,
     ...overrides,
   }
 }
@@ -101,6 +103,8 @@ function server(overrides: Partial<ServerSummaryItem>): ServerSummaryItem {
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'watch',
     lastIncident: incident(),
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }
@@ -167,6 +171,7 @@ function session(overrides: Partial<SessionListItem>): SessionListItem {
     medianPingAtLeast: true,
     medianPingByGame: false,
     status: 'watch',
+    trouble: null,
     ...overrides,
   }
 }
@@ -260,7 +265,7 @@ describe('Home', () => {
     expect(silent[2].textContent).toBe(`≥${NB}38${NB}ms`)
     expect(silent[3].textContent).toBe(`≥${NB}17${NB}ms`)
     expect(silent[4].textContent).toBe('0%')
-    expect(within(silent[5]).getByText('Watch')).toBeInTheDocument()
+    expect(within(silent[5]).getByText('Slightly unstable')).toBeInTheDocument()
 
     const answering = cells(/League of Legends.*Riot Games/)
     expect(answering[2].textContent).toBe(`31${NB}ms`)
@@ -294,7 +299,7 @@ describe('Home', () => {
     const link = await screen.findByRole('link', { name: 'Oct 3, match 3' })
     expect(link).toHaveAttribute('href', '/sessions/12/matches/3')
     const cell = link.closest('[data-slot=server-incident]')!
-    expect(within(cell as HTMLElement).getByText('Watch')).toBeInTheDocument()
+    expect(within(cell as HTMLElement).getByText('Slightly unstable')).toBeInTheDocument()
     expect(cell).toHaveTextContent(
       'Ping ≥ 42 ms against ≥ 17 ms usually, from the trace on Oct 4 at 09:15'
     )

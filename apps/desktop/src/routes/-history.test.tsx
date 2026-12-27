@@ -116,6 +116,8 @@ function server(overrides: Partial<ServerSummaryItem> = {}): ServerSummaryItem {
     usual: { medianMs: 17.2, sampleCount: 20 },
     status: 'ok',
     lastIncident: null,
+    troubledCount: 0,
+    worstIncident: null,
     ...overrides,
   }
 }
@@ -225,7 +227,7 @@ describe('History screen', () => {
     expect(watch).toHaveAttribute('data-tint', 'status')
     expect(watch).toHaveAttribute('data-status', 'watch')
     expect(watch).toHaveTextContent('≥+40')
-    expect(watch).toHaveAttribute('title', expect.stringContaining('Watch'))
+    expect(watch).toHaveAttribute('title', expect.stringContaining('Slightly unstable'))
     expect(gridCells().filter(td => td.hasAttribute('data-status'))).toEqual([watch])
   })
 
@@ -260,7 +262,7 @@ describe('History screen', () => {
       '+5 to +10 ms',
       '+10 to +15 ms',
       '+15 to +20 ms',
-      'Watch from +20 ms',
+      'Slightly unstable from +20 ms',
       'No comparison',
       'No match at this time',
     ])
