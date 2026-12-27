@@ -390,6 +390,14 @@ fn do_not_disturb_only_covers_the_match_itself() {
 }
 
 #[test]
+fn an_update_leads_to_its_own_window() {
+    let (alerts, recorder) = service();
+
+    assert!(alerts.update_available("GameRoute 0.2.0".to_string(), "Install it".to_string()));
+    assert_eq!(recorder.sent.lock().unwrap()[0].page, "update");
+}
+
+#[test]
 fn a_session_without_a_measured_match_stays_silent() {
     let (alerts, recorder) = service();
 

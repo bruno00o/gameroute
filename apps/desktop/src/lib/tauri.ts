@@ -158,6 +158,10 @@ export const setMiniCollapsed = (collapsed: boolean) =>
 export const setMiniAlwaysOnTop = (enabled: boolean) =>
   invoke<MiniState>('set_mini_always_on_top', { enabled })
 
+// ===== Updates =====
+export const announceUpdate = (title: string, body: string) =>
+  invoke<boolean>('announce_update', { title, body })
+
 // ===== Export =====
 export const writeExportFile = (path: string, content: string) =>
   invoke<void>('write_export_file', { path, content })

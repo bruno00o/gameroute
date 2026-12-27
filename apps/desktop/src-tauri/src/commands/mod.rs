@@ -12,6 +12,7 @@ pub mod reports;
 pub mod service;
 pub mod sessions;
 pub mod settings;
+pub mod updates;
 
 use crate::config::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT};
 use crate::services::asn_resolver;

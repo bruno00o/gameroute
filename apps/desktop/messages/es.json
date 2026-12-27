@@ -1253,5 +1253,6 @@
   "plain_home_loss": "Parte de los datos se pierde allí ({loss}).",
   "plain_ping_at_least": "Ping de al menos",
   "plain_stuck_title": "Todavía sin medición",
-  "plain_stuck_body": "GameRoute no consigue medir este servidor por ahora. Sigue intentándolo."
+  "plain_stuck_body": "GameRoute no consigue medir este servidor por ahora. Sigue intentándolo.",
+  "updater_notice_body": "Haz clic para ver las novedades e instalarla."
 }

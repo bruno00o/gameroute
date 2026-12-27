@@ -46,6 +46,7 @@ use commands::settings::{
     delete_all_data, get_app_settings, get_storage_stats, set_alert_settings, set_locale,
     set_minimize_to_tray, set_session_retention,
 };
+use commands::updates::announce_update;
 use config::{
     CACHE_MAX_TTL_DAYS, LIVE_PROBE_CONFIG_FILE_NAME, MINI_WINDOW_LABEL, SETTINGS_FILE_NAME,
     SHELL_SETTINGS_FILE_NAME,
@@ -335,6 +336,7 @@ pub fn run() {
             get_match_incidents,
             get_mini_state,
             show_mini_window,
+            announce_update,
             hide_mini_window,
             set_mini_collapsed,
             set_mini_always_on_top,

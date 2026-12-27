@@ -2,12 +2,17 @@ import { check, type Update } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { create, type StoreApi } from 'zustand'
 
+import * as m from '@/paraglide/messages'
+import { announceUpdate } from '@/lib/tauri'
 import { useMonitoringStore } from '@/stores/monitoring-store'
 import { useTraceStore } from '@/stores/trace-store'
 
 export const STARTUP_GRACE_MS = 30_000
 export const POST_MATCH_SETTLE_MS = 5_000
 export const POST_MATCH_TRACE_CAP_MS = 5 * 60_000
+export const RECHECK_MS = 6 * 3_600_000
+export const RETRY_MS = 10 * 60_000
+export const UPDATE_PAGE = 'update'
 
 type UpdateStore = {
   pending: Update | null
@@ -16,8 +21,8 @@ type UpdateStore = {
 
 export const useUpdateStore = create<UpdateStore>(() => ({ pending: null, checkedAt: null }))
 
-let startupCheckStarted = false
-let prompted = false
+let watching = false
+let offered: Update | null = null
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
@@ -49,8 +54,20 @@ async function checkNow(): Promise<Update | null> {
 }
 
 function promptForUpdate(update: Update) {
-  prompted = true
+  offered = update
   useUpdateStore.setState({ pending: update })
+}
+
+export function reopenUpdate() {
+  if (offered) useUpdateStore.setState({ pending: offered })
+}
+
+async function announce({ version }: Update) {
+  try {
+    await announceUpdate(m.updater_title({ version }), m.updater_notice_body())
+  } catch (e) {
+    console.warn('Could not announce the update:', e)
+  }
 }
 
 export function dismissUpdate() {
@@ -71,19 +88,29 @@ export async function checkForAppUpdates(): Promise<boolean> {
   return true
 }
 
-export async function checkForAppUpdatesOnStartup(): Promise<void> {
-  if (startupCheckStarted) return
-  startupCheckStarted = true
-  const graceElapsed = sleep(STARTUP_GRACE_MS)
+async function offerNewVersion(ready: Promise<void>): Promise<void> {
+  const update = await checkNow()
+  if (!update) return
+  await ready
+  await waitForMatchEnd()
+  if (offered?.version === update.version) return
+  promptForUpdate(update)
+  await announce(update)
+}
 
-  try {
-    const update = await checkNow()
-    if (!update) return
-    await graceElapsed
-    await waitForMatchEnd()
-    if (!prompted) promptForUpdate(update)
-  } catch (e) {
-    console.error('Update check failed:', e)
+export async function watchForAppUpdates(): Promise<void> {
+  if (watching) return
+  watching = true
+  const ready = sleep(STARTUP_GRACE_MS)
+
+  for (;;) {
+    try {
+      await offerNewVersion(ready)
+      await sleep(RECHECK_MS)
+    } catch (e) {
+      console.warn('Update check failed:', e)
+      await sleep(RETRY_MS)
+    }
   }
 }
 
