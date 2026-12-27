@@ -13,6 +13,8 @@ use crate::models::live_status::{LiveState, LiveStatus};
 use crate::models::settings::{AppSettings, RecapMode};
 use crate::models::severity::Severity;
 
+const UPDATE_PAGE: &str = "update";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alert {
     pub title: String,
@@ -180,6 +182,23 @@ impl AlertService {
     }
 }
 
+impl AlertService {
+    pub fn update_available(&self, title: String, body: String) -> bool {
+        let alert = Alert {
+            title,
+            body,
+            page: UPDATE_PAGE.to_string(),
+        };
+        match self.notifier.notify(&alert) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!("Failed to announce the update: {}", e);
+                false
+            }
+        }
+    }
+}
+
 fn critical_for(status: &LiveStatus, now: DateTime<Utc>) -> Option<(MatchKey, i64)> {
     if status.state != LiveState::Live || status.status != Severity::Critical {
         return None;
@@ -236,6 +255,11 @@ pub fn session_ended(app: &AppHandle, session_id: i64, game: &str, outcome: Sess
         return;
     };
     service.session_ended(session_id, game, outcome, &store.get());
+}
+
+pub fn update_available(app: &AppHandle, title: String, body: String) -> bool {
+    app.try_state::<AlertService>()
+        .is_some_and(|service| service.update_available(title, body))
 }
 
 #[cfg(test)]

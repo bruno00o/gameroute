@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 
 import * as m from '@/paraglide/messages'
 import { restartCaptureService } from '@/lib/tauri'
-import { checkForAppUpdatesOnStartup } from '@/lib/updater'
+import { watchForAppUpdates } from '@/lib/updater'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { Header } from '@/components/header'
@@ -72,7 +72,7 @@ function MainLayout() {
   useNotificationPage()
 
   useEffect(() => {
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
   }, [])
 
   const handleFixService = async () => {

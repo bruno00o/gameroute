@@ -11,6 +11,7 @@ import {
 import { useSettingsStore } from '@/stores/settings-store'
 import { useAutoStartMonitoring } from '@/hooks/use-auto-start-monitoring'
 import { onNotificationOpened, showMiniWindow } from '@/lib/tauri'
+import { reopenUpdate } from '@/lib/updater'
 import { Route as RootRoute } from './__root'
 
 vi.mock('@/hooks/use-auto-start-monitoring', () => ({ useAutoStartMonitoring: vi.fn() }))
@@ -25,7 +26,11 @@ vi.mock('@/hooks/use-service-health-check', () => ({
 vi.mock('@/components/sidebar/app-sidebar', () => ({ AppSidebar: () => null }))
 vi.mock('@/components/header', () => ({ Header: () => null }))
 vi.mock('@/components/update-dialog', () => ({ UpdateDialog: () => null }))
-vi.mock('@/lib/updater', () => ({ checkForAppUpdatesOnStartup: vi.fn() }))
+vi.mock('@/lib/updater', () => ({
+  watchForAppUpdates: vi.fn(),
+  reopenUpdate: vi.fn(),
+  UPDATE_PAGE: 'update',
+}))
 vi.mock('@/lib/tauri', () => ({
   restartCaptureService: vi.fn(),
   showMiniWindow: vi.fn(),
@@ -129,5 +134,16 @@ describe('Notification click', () => {
 
     expect(await screen.findByText('Session screen')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/sessions/12')
+  })
+
+  it('shows the update again without leaving the page', async () => {
+    useSettingsStore.setState({ onboardingCompleted: true })
+    const router = renderApp('/')
+    await screen.findByText('Home screen')
+
+    act(() => vi.mocked(onNotificationOpened).mock.lastCall![0]('update'))
+
+    expect(reopenUpdate).toHaveBeenCalledOnce()
+    expect(router.state.location.pathname).toBe('/')
   })
 })

@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DetectedGame } from '@/types/backend'
 
-const { check, relaunch } = vi.hoisted(() => ({
+const { check, relaunch, announceUpdate } = vi.hoisted(() => ({
   check: vi.fn(),
   relaunch: vi.fn(),
+  announceUpdate: vi.fn(),
 }))
 
 vi.mock('@tauri-apps/plugin-updater', () => ({ check }))
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch }))
+vi.mock('@/lib/tauri', () => ({ announceUpdate }))
 
 const game: DetectedGame = {
   gameName: 'Valorant',
@@ -50,18 +52,19 @@ beforeEach(() => {
   vi.useFakeTimers()
   check.mockReset()
   relaunch.mockReset().mockResolvedValue(undefined)
+  announceUpdate.mockReset().mockResolvedValue(true)
 })
 
 afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('checkForAppUpdatesOnStartup', () => {
+describe('watchForAppUpdates', () => {
   it('prompts as soon as the grace period ends when no game is monitored', async () => {
-    const { checkForAppUpdatesOnStartup, prompt, STARTUP_GRACE_MS } = await load()
+    const { watchForAppUpdates, prompt, STARTUP_GRACE_MS } = await load()
     check.mockResolvedValue(makeUpdate())
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS - 1)
     expect(prompt).not.toHaveBeenCalled()
 
@@ -72,7 +75,7 @@ describe('checkForAppUpdatesOnStartup', () => {
 
   it('does not prompt while a game is monitored and prompts once it ends', async () => {
     const {
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -82,7 +85,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     check.mockResolvedValue(makeUpdate())
     startGame()
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS * 10)
     expect(prompt).not.toHaveBeenCalled()
 
@@ -96,7 +99,7 @@ describe('checkForAppUpdatesOnStartup', () => {
 
   it('defers the prompt when a game is detected during the grace period', async () => {
     const {
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -105,7 +108,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     } = await load()
     check.mockResolvedValue(makeUpdate())
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS / 2)
     startGame()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS * 10)
@@ -118,7 +121,7 @@ describe('checkForAppUpdatesOnStartup', () => {
 
   it('waits for the post-match traceroutes to finish', async () => {
     const {
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -130,7 +133,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     check.mockResolvedValue(makeUpdate())
     startGame()
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     endGame()
     await vi.advanceTimersByTimeAsync(POST_MATCH_SETTLE_MS / 2)
@@ -145,7 +148,7 @@ describe('checkForAppUpdatesOnStartup', () => {
 
   it('prompts at the cap when a traceroute never finishes', async () => {
     const {
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -157,7 +160,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     startGame()
     startTraces()
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     endGame()
     await vi.advanceTimersByTimeAsync(POST_MATCH_TRACE_CAP_MS - 1)
@@ -169,7 +172,7 @@ describe('checkForAppUpdatesOnStartup', () => {
 
   it('keeps waiting when a new game starts during the post-match traceroutes', async () => {
     const {
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -182,7 +185,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     startGame()
     startTraces()
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     endGame()
     await vi.advanceTimersByTimeAsync(POST_MATCH_SETTLE_MS)
@@ -197,19 +200,18 @@ describe('checkForAppUpdatesOnStartup', () => {
   })
 
   it('prompts at most once per run', async () => {
-    const { checkForAppUpdatesOnStartup, prompt, startGame, endGame, STARTUP_GRACE_MS } =
-      await load()
+    const { watchForAppUpdates, prompt, startGame, endGame, STARTUP_GRACE_MS } = await load()
     check.mockResolvedValue(makeUpdate())
 
-    checkForAppUpdatesOnStartup()
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     expect(check).toHaveBeenCalledOnce()
     expect(prompt).toHaveBeenCalledOnce()
 
     startGame()
     endGame()
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS * 10)
     expect(check).toHaveBeenCalledOnce()
     expect(prompt).toHaveBeenCalledOnce()
@@ -218,7 +220,7 @@ describe('checkForAppUpdatesOnStartup', () => {
   it('skips the deferred prompt when the update was already offered from Settings', async () => {
     const {
       checkForAppUpdates,
-      checkForAppUpdatesOnStartup,
+      watchForAppUpdates,
       prompt,
       startGame,
       endGame,
@@ -228,7 +230,7 @@ describe('checkForAppUpdatesOnStartup', () => {
     check.mockResolvedValue(makeUpdate())
     startGame()
 
-    checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     await checkForAppUpdates()
     expect(prompt).toHaveBeenCalledOnce()
@@ -239,24 +241,80 @@ describe('checkForAppUpdatesOnStartup', () => {
   })
 
   it('does not prompt when no update is available', async () => {
-    const { checkForAppUpdatesOnStartup, prompt, useUpdateStore, STARTUP_GRACE_MS } = await load()
+    const { watchForAppUpdates, prompt, useUpdateStore, STARTUP_GRACE_MS } = await load()
     check.mockResolvedValue(null)
 
-    await checkForAppUpdatesOnStartup()
+    watchForAppUpdates()
     await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     expect(prompt).not.toHaveBeenCalled()
+    expect(announceUpdate).not.toHaveBeenCalled()
     expect(useUpdateStore.getState().checkedAt).not.toBeNull()
   })
 
-  it('swallows update check errors', async () => {
-    const { checkForAppUpdatesOnStartup, prompt, useUpdateStore } = await load()
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    check.mockRejectedValue(new Error('offline'))
+  it('tries again when the network was not ready at startup', async () => {
+    const { watchForAppUpdates, prompt, useUpdateStore, RETRY_MS, STARTUP_GRACE_MS } = await load()
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    check.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(makeUpdate())
 
-    await expect(checkForAppUpdatesOnStartup()).resolves.toBeUndefined()
+    watchForAppUpdates()
+    await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
     expect(prompt).not.toHaveBeenCalled()
     expect(useUpdateStore.getState().checkedAt).toBeNull()
-    consoleError.mockRestore()
+
+    await vi.advanceTimersByTimeAsync(RETRY_MS)
+    expect(prompt).toHaveBeenCalledOnce()
+    consoleWarn.mockRestore()
+  })
+
+  it('announces the update outside the window, after the match only', async () => {
+    const { watchForAppUpdates, startGame, endGame, STARTUP_GRACE_MS, POST_MATCH_SETTLE_MS } =
+      await load()
+    check.mockResolvedValue(makeUpdate())
+    startGame()
+
+    watchForAppUpdates()
+    await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS * 10)
+    expect(announceUpdate).not.toHaveBeenCalled()
+
+    endGame()
+    await vi.advanceTimersByTimeAsync(POST_MATCH_SETTLE_MS)
+    expect(announceUpdate).toHaveBeenCalledExactlyOnceWith(
+      'GameRoute 1.2.3 is available',
+      'Click to see what is new and install it.'
+    )
+  })
+
+  it('finds a version released while the app keeps running, and offers each one once', async () => {
+    const { watchForAppUpdates, dismissUpdate, prompt, RECHECK_MS, STARTUP_GRACE_MS } = await load()
+    check.mockResolvedValueOnce(null).mockResolvedValue(makeUpdate())
+
+    watchForAppUpdates()
+    await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
+    expect(prompt).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(RECHECK_MS)
+    expect(prompt).toHaveBeenCalledOnce()
+
+    dismissUpdate()
+    await vi.advanceTimersByTimeAsync(RECHECK_MS)
+    expect(prompt).toHaveBeenCalledOnce()
+
+    check.mockResolvedValue({ ...makeUpdate(), version: '1.2.4' })
+    await vi.advanceTimersByTimeAsync(RECHECK_MS)
+    expect(prompt).toHaveBeenLastCalledWith('1.2.4')
+    expect(announceUpdate).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the update again from its notification', async () => {
+    const { watchForAppUpdates, dismissUpdate, reopenUpdate, useUpdateStore, STARTUP_GRACE_MS } =
+      await load()
+    check.mockResolvedValue(makeUpdate())
+    watchForAppUpdates()
+    await vi.advanceTimersByTimeAsync(STARTUP_GRACE_MS)
+    dismissUpdate()
+
+    reopenUpdate()
+    expect(useUpdateStore.getState().pending?.version).toBe('1.2.3')
   })
 })
 
