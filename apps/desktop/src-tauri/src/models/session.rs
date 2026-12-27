@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::config::{TRACERT_PROBES_PER_HOP, TRACE_SERVICE_PROBES_PER_HOP};
 
 use super::hop::ProbedHop;
-use super::insights::UsualPing;
+use super::insights::{IncidentCause, UsualPing};
 use super::live_probe::{AccessMeasure, RegionEstimate};
 use super::ip_period::{IpPeriod, IpPeriodSummary};
-use super::live_status::MatchIncident;
+use super::live_status::{FaultZone, MatchIncident};
 use super::severity::Severity;
 use super::traceroute_record::TracerouteWithHops;
 
@@ -27,6 +27,16 @@ pub struct MatchSummary {
     pub median_ping_at_least: bool,
     pub median_ping_by_game: bool,
     pub status: Option<Severity>,
+    pub trouble: Option<MatchTrouble>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchTrouble {
+    pub affected: u32,
+    pub cause: Option<IncidentCause>,
+    pub zone: Option<FaultZone>,
+    pub operator: Option<String>,
 }
 
 impl MatchSummary {
@@ -333,6 +343,7 @@ mod tests {
                 median_ping_at_least: true,
                 median_ping_by_game: false,
                 status: Some(Severity::Watch),
+                trouble: None,
             },
         };
 
@@ -354,6 +365,7 @@ mod tests {
         assert_eq!(json["matchCount"], 0);
         assert!(json["medianPingMs"].is_null());
         assert!(json["status"].is_null());
+        assert!(json["trouble"].is_null());
     }
 
     #[test]

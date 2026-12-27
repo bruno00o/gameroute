@@ -231,6 +231,8 @@ fn live_incident(session_id: i64, game: &SessionMatch) -> Option<ServerIncident>
         },
         loss_pct: incident.loss_pct.unwrap_or(0.0),
         jitter_ms: incident.jitter_ms,
+        zone: incident.zone,
+        operator: incident.operator.clone(),
     })
 }
 

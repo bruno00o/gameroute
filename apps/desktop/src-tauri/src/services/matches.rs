@@ -12,8 +12,8 @@ use crate::models::insights::PingSource;
 use crate::models::ip_period::{FlowPeriod, IpPeriod};
 use crate::models::live_status::MatchIncident;
 use crate::models::session::{
-    FlowOperator, GameMeasure, MatchSummary, MeasuredFlow, RegionPing, RegionPings, SessionMatch,
-    TraceMeasure,
+    FlowOperator, GameMeasure, MatchSummary, MatchTrouble, MeasuredFlow, RegionPing, RegionPings,
+    SessionMatch, TraceMeasure,
 };
 use crate::models::severity::Severity;
 use crate::models::traceroute_record::TracerouteWithHops;
@@ -141,7 +141,25 @@ pub fn summarize(matches: &[SessionMatch]) -> MatchSummary {
             .iter()
             .map(|game| game.flow.status)
             .max_by_key(|status| rank(*status)),
+        trouble: trouble(matches),
     }
+}
+
+fn trouble(matches: &[SessionMatch]) -> Option<MatchTrouble> {
+    let troubled: Vec<&MeasuredFlow> = matches
+        .iter()
+        .map(|game| &game.flow)
+        .filter(|flow| rank(flow.status) > rank(Severity::Ok))
+        .collect();
+    let worst = troubled.iter().rev().max_by_key(|flow| rank(flow.status))?;
+    let incident =
+        worst_incident(&worst.incidents).filter(|incident| incident.status == worst.status);
+    Some(MatchTrouble {
+        affected: troubled.len() as u32,
+        cause: incident.and_then(|incident| incident.cause),
+        zone: incident.and_then(|incident| incident.zone),
+        operator: incident.and_then(|incident| incident.operator.clone()),
+    })
 }
 
 pub fn worst_incident(incidents: &[MatchIncident]) -> Option<&MatchIncident> {
@@ -1026,6 +1044,12 @@ mod tests {
                 median_ping_at_least: true,
                 median_ping_by_game: false,
                 status: Some(Severity::Critical),
+                trouble: Some(MatchTrouble {
+                    affected: 1,
+                    cause: None,
+                    zone: None,
+                    operator: None,
+                }),
             }
         );
         assert!(summary.needs_review());
