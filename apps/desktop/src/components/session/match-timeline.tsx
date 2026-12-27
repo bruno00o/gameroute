@@ -4,7 +4,7 @@ import { formatDuration, formatElapsed } from '@/lib/format'
 import { formatRouteMs } from '@/lib/route'
 import { severityLabel } from '@/lib/matches'
 import { cn } from '@/lib/utils'
-import { SeverityGlyph } from '@/components/status/severity-glyph'
+import { TimelineLegend } from '@/components/session/timeline-legend'
 
 const TICK_STEPS_SECS = [30, 60, 120, 300, 600, 900, 1800, 3600, 7200]
 const MAX_TICKS = 6
@@ -116,8 +116,6 @@ function MatchTimeline({
   className,
 }: MatchTimelineProps) {
   const total = Math.max(durationSecs, cells.length * bucketSecs, 1)
-  const present = new Set(cells.map(cell => cell.status))
-  const flagged = (['watch', 'degraded', 'critical'] as const).filter(status => present.has(status))
 
   return (
     <figure
@@ -155,22 +153,7 @@ function MatchTimeline({
         ))}
       </div>
       <figcaption className="text-label text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className={cn('size-2.5', cellFill.ok)} />
-          {m.recap_legend_ok()}
-        </span>
-        {flagged.map(status => (
-          <span key={status} className="flex items-center gap-1.5">
-            <SeverityGlyph status={status} size={9} />
-            {severityLabel(status)}
-          </span>
-        ))}
-        {present.has('unmeasured') && (
-          <span className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={cn('size-2.5', cellFill.unmeasured)} />
-            {m.recap_legend_unmeasured()}
-          </span>
-        )}
+        <TimelineLegend statuses={cells.map(cell => cell.status)} />
       </figcaption>
     </figure>
   )

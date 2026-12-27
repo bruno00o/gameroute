@@ -1193,5 +1193,11 @@
   "plain_unmeasured_body": "Ningún punto del camino respondió a GameRoute durante esta partida. No es un problema de conexión.",
   "plain_pending_body": "La medición está en curso, su resultado aparecerá aquí.",
   "plain_step_relay": "Relé",
-  "plain_note_moment": "A las {from}, durante {duration}."
+  "plain_note_moment": "A las {from}, durante {duration}.",
+  "plain_now_what_loss": "Se pierde parte de los datos entre tú y el juego.",
+  "plain_now_what_jitter": "Tu ping no deja de variar.",
+  "plain_now_what_ping": "Tu ping es más alto de lo normal.",
+  "plain_measuring_title": "La medición está empezando",
+  "plain_measuring_body": "El resultado aparecerá en unos segundos.",
+  "plain_details_hint_live": "Ping, pérdida, ruta completa y servidor, en directo"
 }

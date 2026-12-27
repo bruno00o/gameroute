@@ -1193,5 +1193,11 @@
   "plain_unmeasured_body": "No point on the path answered GameRoute during this match. This is not a connection problem.",
   "plain_pending_body": "The measurement is running, its result will show up here.",
   "plain_step_relay": "Relay",
-  "plain_note_moment": "At {from}, for {duration}."
+  "plain_note_moment": "At {from}, for {duration}.",
+  "plain_now_what_loss": "Some of the data between you and the game is getting lost.",
+  "plain_now_what_jitter": "Your ping keeps jumping around.",
+  "plain_now_what_ping": "Your ping is higher than normal.",
+  "plain_measuring_title": "The measurement is starting",
+  "plain_measuring_body": "The result will show up in a few seconds.",
+  "plain_details_hint_live": "Ping, loss, full route and server, live"
 }

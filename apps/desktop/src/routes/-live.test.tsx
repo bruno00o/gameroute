@@ -37,6 +37,7 @@ import {
 import { useLiveSamples } from '@/hooks/use-live-samples'
 import { useLiveStore } from '@/stores/live-store'
 import { useMonitoringStore } from '@/stores/monitoring-store'
+import { useSettingsStore } from '@/stores/settings-store'
 import { riotRoute, sessionMatches, thresholds, trace } from '@/test/session-fixtures'
 import {
   atMatch,
@@ -152,6 +153,7 @@ const noProbes: LiveProbeState = {
 }
 
 beforeEach(() => {
+  useSettingsStore.setState({ advancedMode: true })
   useLiveStore.getState().reset()
   useMonitoringStore.getState().reset()
   for (const key of Object.keys(listeners)) delete listeners[key as keyof Listeners]
@@ -625,5 +627,95 @@ describe('Live timeline', () => {
     expect(slot('match-timeline')).toBeNull()
     expect(slot('verdict')).toBeNull()
     expect(getMatchIncidents).not.toHaveBeenCalled()
+  })
+})
+
+describe('Live in plain words', () => {
+  const answer = () => slot('answer')!
+  const show = async (status: LiveStatus) => {
+    useSettingsStore.setState({ advancedMode: false })
+    monitor()
+    renderLive()
+    await waitFor(() => expect(listeners.status).toBeDefined())
+    emit(status)
+    await waitFor(() => expect(answer()).not.toBeNull())
+  }
+
+  it('says the connection is good, with the ping and what it covers', async () => {
+    await show(liveStatus())
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'Good connection right now'
+    )
+    expect(slot('answer-lead')).toHaveTextContent('No interruption since the match started.')
+    expect(plain(slot('live-ping')!.textContent)).toBe('Ping up to RETN18 msAs usual')
+    expect(answer().querySelectorAll('[data-zone]')).toHaveLength(4)
+    expect(slot('verdict')).toBeNull()
+    expect(slot('live-readout')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    expect(slot('live-readout')).toBeVisible()
+    expect(slot('live-points')).toBeVisible()
+  })
+
+  it('reminds of an earlier unstable moment once it is over', async () => {
+    vi.mocked(getMatchIncidents).mockResolvedValue([incident()])
+    await show(liveStatus())
+
+    expect(
+      await screen.findByText('There was 1 unstable moment earlier in the match.')
+    ).toBeVisible()
+  })
+
+  it('says where the problem is and clears the rest', async () => {
+    await show(liveStatus(transitFault()))
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'The problem is at RETN, past SFR'
+    )
+    expect(plain(slot('answer-lead')!.textContent)).toBe(
+      'For 5 min, some of the data between you and the game has been getting lost. Neither your router nor SFR is the cause.'
+    )
+    const guilty = answer().querySelector('[aria-current]')
+    expect(guilty).toHaveAttribute('data-zone', 'transit')
+    expect(guilty).toHaveTextContent('4% of the data lost.')
+    expect(slot('answer-advice')).toHaveTextContent('you can prepare a report after the match')
+  })
+
+  it('tells what to do when the problem is at home', async () => {
+    await show(liveStatus(homeFault()))
+
+    expect(within(answer()).getByRole('heading', { level: 2 })).toHaveTextContent(
+      'The problem is at your place'
+    )
+    expect(slot('answer-advice')).toHaveTextContent('Ethernet')
+    expect(answer().querySelector('[data-zone=isp]')).toHaveTextContent(
+      'Hidden by the problem before it.'
+    )
+  })
+
+  it('never rates a match before its first measure', async () => {
+    await show(liveStatus({ state: 'measuring', status: 'unmeasured', primary: null, zones: [] }))
+
+    expect(answer()).toHaveAttribute('data-status', 'unmeasured')
+    expect(answer()).toHaveTextContent('The measurement is starting')
+    expect(slot('live-ping')).toBeNull()
+  })
+
+  it('waits without anything to do and lists the matches already played', async () => {
+    vi.mocked(getSessionMatches).mockResolvedValue(sessionMatches())
+    await show(waitingStatus())
+
+    expect(answer()).toHaveTextContent('Waiting for your next match')
+    const played = await screen.findByRole('region', { name: 'Already played' })
+    expect(
+      within(played)
+        .getAllByRole('listitem')
+        .map(item => plain(item.textContent))
+    ).toEqual([
+      'Match 1, 15:456 min 36 sGood connection',
+      'Match 2, 15:5431 min 12 sGood connection',
+      'Match 3, 16:2742 min 36 sNot measured',
+    ])
   })
 })

@@ -149,9 +149,13 @@ function incidentProblem(incident: MatchIncident): string {
     : m.recap_value_ping({ value: formatRouteMs(incident.pingMs, incident.atLeast) })
 }
 
-export function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
+export function incidentLength(flow: MeasuredFlow, incident: MatchIncident): number {
   const end = Date.parse(incident.endedAt ?? flow.endedAt)
-  return formatDuration(Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000)))
+  return Math.max(1, Math.round((end - Date.parse(incident.startedAt)) / 1000))
+}
+
+function incidentDuration(flow: MeasuredFlow, incident: MatchIncident): string {
+  return formatDuration(incidentLength(flow, incident))
 }
 
 export function incidentReason(flow: MeasuredFlow, incident: MatchIncident): string {

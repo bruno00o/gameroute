@@ -10,10 +10,10 @@ import type {
   SeverityThresholds,
   TracerouteWithHops,
 } from '@/types/backend'
-import { formatClock, formatMs } from '@/lib/format'
+import { formatClock, formatDuration, formatMs } from '@/lib/format'
 import {
   formatLoss,
-  incidentDuration,
+  incidentLength,
   isLossCause,
   lossOrigin,
   matchMeasure,
@@ -31,6 +31,7 @@ import { shortOperatorName } from '@/lib/operators'
 
 const ZONES: RouteZone[] = ['home', 'isp', 'transit', 'service']
 const AS_USUAL_MS = 10
+const NBSP = '\u00a0'
 
 const SUSPECTS: Partial<Record<FaultZone, RouteZone[]>> = {
   after_isp: ['transit', 'service'],
@@ -77,6 +78,11 @@ const connectionWords: Record<Severity, () => string> = {
   degraded: m.plain_connection_degraded,
   critical: m.plain_connection_critical,
   unmeasured: m.plain_unmeasured,
+}
+
+export function plainDuration(seconds: number): string {
+  if (seconds < 60 || seconds >= 3600) return formatDuration(seconds)
+  return `${Math.round(seconds / 60)}${NBSP}min`
 }
 
 export function isTrouble(status: Severity | null | undefined): boolean {
@@ -219,7 +225,7 @@ function incidentNote(match: SessionMatch, incident: MatchIncident): string {
   const to = formatClock(incident.endedAt ?? match.endedAt)
   const when =
     from === to
-      ? m.plain_note_moment({ from, duration: incidentDuration(match, incident) })
+      ? m.plain_note_moment({ from, duration: plainDuration(incidentLength(match, incident)) })
       : m.plain_note_range({ from, to })
   const loss = incident.cause === 'loss' && incident.lossPct ? formatLoss(incident.lossPct) : null
   return present([when, loss && m.plain_note_loss({ loss })]).join(' ')
@@ -361,7 +367,7 @@ export function matchAnswer(
 
   const fault = matchFault(match, route, thresholds)
   const { zone, cause, operators } = fault
-  const duration = incident && incidentDuration(match, incident)
+  const duration = incident && plainDuration(incidentLength(match, incident))
 
   const happened = incident
     ? incidentSentence(incident, namesFault(fault) ? duration : null)
@@ -396,6 +402,10 @@ function tracePing(match: SessionMatch): string | null {
   return usual == null
     ? m.plain_lead_trace_ping({ ping })
     : m.plain_lead_trace_ping_usual({ ping, usual: formatMs(usual, { digits: 0 }) })
+}
+
+export function matchState(match: SessionMatch): string {
+  return shortState(match.status, ratingIncident(match)?.cause ?? null)
 }
 
 export function matchCount(count: number): string {
